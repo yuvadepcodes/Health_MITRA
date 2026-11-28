@@ -1133,7 +1133,7 @@ export function createApiApp(): express.Express {
     if (geminiClient) {
       try {
         const ttsResponse = await geminiClient.models.generateContent({
-          model: 'gemini-2.5-flash',
+          model: 'gemini-3.8-flash',
           contents: [
             {
               role: 'user',
@@ -1216,7 +1216,7 @@ Analyze the attached medical document (${cleanDocType}).
      For example, 1-0-1 produces two entries (morning and night), 0-0-1 produces one night entry, 0-1-0 produces one afternoon entry. Expand "T." cleanly to "T." or "Tab.", include tablet count or dose in "dosage" (e.g. "1 tablet · 10 tabs"), specify meal timing ("before_food", "after_food", or "anytime"), durationDays (estimate from circled tablet count if visible, e.g. 10 tabs at 2/day = 5 days, 30 tabs at 1/day = 30 days), and a simple 1-line clinical purpose.`;
 
         const response = await generateWithFallback({
-          model: 'gemini-2.5-flash',
+          model: 'gemini-3.8-flash',
           contents: {
             parts: [
               { inlineData: { mimeType, data: String(base64Data) } },
@@ -1859,7 +1859,7 @@ Analyze the attached medical document (${cleanDocType}).
 
         if (!transcript) {
           const sttResponse = await geminiClient.models.generateContent({
-            model: 'gemini-2.5-flash',
+            model: 'gemini-3.8-flash',
             contents: {
               parts: [
                 {
@@ -1906,18 +1906,56 @@ ${JSON.stringify(recentDocs.map((d) => ({ date: d.recordedDate, type: d.docType,
 
 Patient Question: "${transcript}"`;
 
-      const answerResponse = await generateWithFallback({
-        model: 'gemini-2.5-flash',
-        contents: groundingPrompt,
-      });
+      let replyText = '';
+      const sarvamKey = process.env.SARVAM_API_KEY;
 
-      const replyText = (answerResponse.text ?? '').trim();
+      if (sarvamKey) {
+        try {
+          const sarvamChatRes = await fetch('https://api.sarvam.ai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'api-subscription-key': sarvamKey,
+            },
+            body: JSON.stringify({
+              model: 'sarvam-105b',
+              messages: [
+                {
+                  role: 'system',
+                  content: `You are Health Mithra, a warm, calm, trustworthy health companion speaking directly to an elderly patient or family caregiver. Respond ONLY in ${LANGUAGE_LABELS[lang]}. Keep answers concise (2 to 4 short sentences), warm, and free of medical jargon.`,
+                },
+                {
+                  role: 'user',
+                  content: groundingPrompt,
+                },
+              ],
+              temperature: 0.3,
+            }),
+          });
+          if (sarvamChatRes.ok) {
+            const sarvamChatJson = (await sarvamChatRes.json()) as { choices?: Array<{ message?: { content?: string } }> };
+            if (sarvamChatJson.choices?.[0]?.message?.content) {
+              replyText = sarvamChatJson.choices[0].message.content.trim();
+              engineLabel = 'Sarvam AI (Saaras + Sarvam-105b + Bulbul)';
+            }
+          }
+        } catch (e) {
+          console.warn('Sarvam chat error:', e);
+        }
+      }
+
+      if (!replyText) {
+        const answerResponse = await generateWithFallback({
+          model: 'gemini-3.8-flash',
+          contents: groundingPrompt,
+        });
+        replyText = (answerResponse.text ?? '').trim();
+      }
 
       // Step 3: Text-to-Speech (Sarvam Bulbul v3 primary, Gemini TTS fallback)
       let replyAudioBase64: string | null = null;
       let replyAudioMime: string | null = null;
 
-      const sarvamKey = process.env.SARVAM_API_KEY;
       if (sarvamKey && replyText) {
         try {
           const ttsRes = await fetch('https://api.sarvam.ai/text-to-speech', {
@@ -1951,7 +1989,7 @@ Patient Question: "${transcript}"`;
       if (!replyAudioBase64 && replyText) {
         try {
           const ttsResponse = await geminiClient.models.generateContent({
-            model: 'gemini-2.5-flash',
+            model: 'gemini-3.8-flash',
             contents: [
               {
                 role: 'user',
