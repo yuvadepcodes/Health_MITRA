@@ -30,6 +30,7 @@ import type {
   VaultDocument,
   WorkspaceTab,
 } from '../types';
+import { parseApiJson } from '../utils/api';
 import { LANG_FULL_NAMES, PATIENT_COPY } from '../utils/localization';
 
 interface OverviewViewProps {
@@ -170,7 +171,7 @@ export function OverviewView({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: speechText, language: patient.preferredLanguage }),
       });
-      const data = await res.json();
+      const data = await parseApiJson<{ audioBase64?: string; audioMimeType?: string }>(res);
       if (res.ok && data.audioBase64) {
         const audio = new Audio(`data:${data.audioMimeType};base64,${data.audioBase64}`);
         audio.onended = () => setSpeakingSchedule(false);

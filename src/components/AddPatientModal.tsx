@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Loader2, UserPlus, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { LanguageCode, Patient } from '../types';
+import { parseApiJson } from '../utils/api';
 
 interface AddPatientModalProps {
   open: boolean;
@@ -40,7 +41,7 @@ export function AddPatientModal({ open, onClose, onCreated }: AddPatientModalPro
           caregiverName: caregiverName.trim() || 'Family Caregiver',
         }),
       });
-      const data = await res.json();
+      const data = await parseApiJson<{ error?: string; patient: Patient }>(res);
       if (!res.ok) throw new Error(data.error || 'Could not add patient.');
       onCreated(data.patient);
       setFullName('');

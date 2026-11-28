@@ -783,7 +783,7 @@ export async function ensureInitialized(): Promise<{ ok: boolean; detail: string
 
 export function createApiApp(): express.Express {
   const app = express();
-  app.use(express.json({ limit: '15mb' }));
+  app.use(express.json({ limit: '25mb' }));
 
   // Ensure Supabase state is hydrated on serverless cold starts
   app.use('/api', async (_req, _res, next) => {
@@ -1133,7 +1133,7 @@ export function createApiApp(): express.Express {
     if (geminiClient) {
       try {
         const ttsResponse = await geminiClient.models.generateContent({
-          model: 'gemini-2.5-flash',
+          model: 'gemini-3.8-flash-lite-tts',
           contents: [
             {
               role: 'user',
@@ -1216,7 +1216,7 @@ Analyze the attached medical document (${cleanDocType}).
      For example, 1-0-1 produces two entries (morning and night), 0-0-1 produces one night entry, 0-1-0 produces one afternoon entry. Expand "T." cleanly to "T." or "Tab.", include tablet count or dose in "dosage" (e.g. "1 tablet · 10 tabs"), specify meal timing ("before_food", "after_food", or "anytime"), durationDays (estimate from circled tablet count if visible, e.g. 10 tabs at 2/day = 5 days, 30 tabs at 1/day = 30 days), and a simple 1-line clinical purpose.`;
 
         const response = await generateWithFallback({
-          model: 'gemini-2.5-flash',
+          model: 'gemini-4-hydrogen',
           contents: {
             parts: [
               { inlineData: { mimeType, data: String(base64Data) } },
@@ -1807,11 +1807,12 @@ Analyze the attached medical document (${cleanDocType}).
     res.json({ ok: true });
   });
 
-  // Vernacular Voice Care Companion (Sarvam AI STT/TTS + Gemini Grounded Reasoning)
+  // Vernacular Voice Care Companion (Sarvam AI STT/Chat/TTS primary, Gemini fallback)
   app.post('/api/voice/ask', async (req, res) => {
-    if (!geminiClient) {
+    const sarvamKey = process.env.SARVAM_API_KEY?.trim();
+    if (!sarvamKey && !geminiClient) {
       res.status(503).json({
-        error: 'GEMINI_API_KEY is not configured. Please check Settings > Secrets.',
+        error: 'Neither SARVAM_API_KEY nor GEMINI_API_KEY is configured. Please check Settings > Secrets.',
       });
       return;
     }
@@ -1825,46 +1826,61 @@ Analyze the attached medical document (${cleanDocType}).
 
     const lang: LanguageCode = isValidLanguage(language) ? language : patient.preferredLanguage;
     let transcript = String(textQuery || '').trim();
-    let engineLabel = 'Gemini Multimodal';
+    let engineLabel = sarvamKey ? 'Sarvam AI' : 'Gemini Multimodal';
 
     try {
       // Step 1: Speech-to-Text (Sarvam saaras:v4 primary, Gemini fallback)
       if (audioBase64 && !transcript) {
-        const sarvamKey = process.env.SARVAM_API_KEY;
-        if (sarvamKey) {
-          const audioBuffer = Buffer.from(String(audioBase64), 'base64');
-          const form = new FormData();
-          form.append(
-            'file',
-            new Blob([audioBuffer], { type: audioMimeType || 'audio/webm' }),
-            'voice.webm'
-          );
-          form.append('model', 'saaras:v4');
-          form.append('mode', 'transcribe');
-          form.append('language_code', SARVAM_LANG_MAP[lang]);
+        const rawMime = String(audioMimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
+        const ext =
+          rawMime === 'audio/mp4' || rawMime === 'audio/m4a'
+            ? 'mp4'
+            : rawMime === 'audio/ogg'
+            ? 'ogg'
+            : rawMime === 'audio/wav'
+            ? 'wav'
+            : rawMime === 'audio/mpeg'
+            ? 'mp3'
+            : 'webm';
 
-          const sttRes = await fetch('https://api.sarvam.ai/speech-to-text', {
-            method: 'POST',
-            headers: { 'api-subscription-key': sarvamKey },
-            body: form,
-          });
-          if (sttRes.ok) {
-            const sttData = (await sttRes.json()) as { transcript?: string };
-            transcript = (sttData.transcript || '').trim();
-            if (transcript) engineLabel = 'Sarvam AI (Saaras + Bulbul)';
-          } else {
-            console.warn('Sarvam STT status:', sttRes.status, await sttRes.text());
+        if (sarvamKey) {
+          try {
+            const audioBuffer = Buffer.from(String(audioBase64), 'base64');
+            const form = new FormData();
+            form.append(
+              'file',
+              new Blob([audioBuffer], { type: rawMime }),
+              `voice.${ext}`
+            );
+            form.append('model', 'saaras:v4');
+            form.append('mode', 'transcribe');
+            form.append('language_code', SARVAM_LANG_MAP[lang]);
+
+            const sttRes = await fetch('https://api.sarvam.ai/speech-to-text', {
+              method: 'POST',
+              headers: { 'api-subscription-key': sarvamKey },
+              body: form,
+            });
+            if (sttRes.ok) {
+              const sttData = (await sttRes.json()) as { transcript?: string };
+              transcript = (sttData.transcript || '').trim();
+              if (transcript) engineLabel = 'Sarvam AI (Saaras + Bulbul)';
+            } else {
+              console.warn('Sarvam STT status:', sttRes.status, await sttRes.text());
+            }
+          } catch (sttErr) {
+            console.warn('Sarvam STT request error:', sttErr);
           }
         }
 
-        if (!transcript) {
+        if (!transcript && geminiClient) {
           const sttResponse = await geminiClient.models.generateContent({
-            model: 'gemini-2.5-flash',
+            model: 'gemini-3.5-transcribe',
             contents: {
               parts: [
                 {
                   inlineData: {
-                    mimeType: String(audioMimeType || 'audio/webm'),
+                    mimeType: rawMime,
                     data: String(audioBase64),
                   },
                 },
@@ -1906,18 +1922,76 @@ ${JSON.stringify(recentDocs.map((d) => ({ date: d.recordedDate, type: d.docType,
 
 Patient Question: "${transcript}"`;
 
-      const answerResponse = await generateWithFallback({
-        model: 'gemini-2.5-flash',
-        contents: groundingPrompt,
-      });
+      let replyText = '';
+      let sarvamChatError = '';
 
-      const replyText = (answerResponse.text ?? '').trim();
+      if (sarvamKey) {
+        for (const sarvamModel of ['sarvam-105b-conversations', 'sarvam-105b']) {
+          try {
+            const chatRes = await fetch('https://api.sarvam.ai/v1/chat/completions', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'api-subscription-key': sarvamKey,
+              },
+              body: JSON.stringify({
+                model: sarvamModel,
+                messages: [
+                  {
+                    role: 'system',
+                    content: `You are Health Mithra, a warm, calm clinical care companion. Reply strictly in ${LANGUAGE_LABELS[lang]} in 2 to 4 short plain spoken sentences with no markdown.`,
+                  },
+                  {
+                    role: 'user',
+                    content: groundingPrompt,
+                  },
+                ],
+                max_tokens: 350,
+                temperature: 0.3,
+              }),
+            });
+
+            if (chatRes.ok) {
+              const chatData = (await chatRes.json()) as {
+                choices?: Array<{ message?: { content?: string } }>;
+              };
+              const rawContent = chatData.choices?.[0]?.message?.content?.trim() || '';
+              if (rawContent) {
+                replyText = rawContent.replace(/[*#_`~]/g, '').trim();
+                engineLabel = `Sarvam AI (${sarvamModel})`;
+                break;
+              }
+            } else {
+              sarvamChatError = `Sarvam Chat ${chatRes.status}: ${await chatRes.text()}`;
+              console.warn(sarvamChatError);
+            }
+          } catch (chatErr) {
+            sarvamChatError = chatErr instanceof Error ? chatErr.message : 'Sarvam chat request failed';
+            console.warn('Sarvam chat error:', sarvamChatError);
+          }
+        }
+      }
+
+      if (!replyText && geminiClient) {
+        const answerResponse = await generateWithFallback({
+          model: 'gemini-4-hydrogen',
+          contents: groundingPrompt,
+        });
+        replyText = (answerResponse.text ?? '').replace(/[*#_`~]/g, '').trim();
+        engineLabel = sarvamKey ? 'Gemini + Sarvam Bulbul v3' : 'Gemini Multimodal';
+      }
+
+      if (!replyText) {
+        res.status(502).json({
+          error: sarvamChatError || 'Could not generate a response from Sarvam AI or Gemini.',
+        });
+        return;
+      }
 
       // Step 3: Text-to-Speech (Sarvam Bulbul v3 primary, Gemini TTS fallback)
       let replyAudioBase64: string | null = null;
       let replyAudioMime: string | null = null;
 
-      const sarvamKey = process.env.SARVAM_API_KEY;
       if (sarvamKey && replyText) {
         try {
           const ttsRes = await fetch('https://api.sarvam.ai/text-to-speech', {
@@ -1938,7 +2012,9 @@ Patient Question: "${transcript}"`;
             if (ttsJson.audios?.[0]) {
               replyAudioBase64 = ttsJson.audios[0];
               replyAudioMime = 'audio/wav';
-              engineLabel = 'Sarvam AI (Bulbul v3) + Gemini';
+              engineLabel = engineLabel.includes('Sarvam AI')
+                ? 'Sarvam AI (105B + Bulbul v3)'
+                : 'Sarvam AI (Bulbul v3) + Gemini';
             }
           } else {
             console.warn('Sarvam TTS status:', ttsRes.status, await ttsRes.text());
@@ -1948,10 +2024,10 @@ Patient Question: "${transcript}"`;
         }
       }
 
-      if (!replyAudioBase64 && replyText) {
+      if (!replyAudioBase64 && replyText && geminiClient) {
         try {
           const ttsResponse = await geminiClient.models.generateContent({
-            model: 'gemini-2.5-flash',
+            model: 'gemini-3.8-flash-lite-tts',
             contents: [
               {
                 role: 'user',
@@ -1994,6 +2070,12 @@ Patient Question: "${transcript}"`;
       });
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Voice assistant failed';
+      if (msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED') || msg.includes('API key not valid')) {
+        res.status(401).json({
+          error: 'GEMINI_API_KEY is invalid or missing permissions. Please check Settings > Secrets.',
+        });
+        return;
+      }
       res.status(500).json({ error: msg });
     }
   });
@@ -2281,6 +2363,33 @@ Patient Question: "${transcript}"`;
     broadcastUpdate('state_sync', state);
     res.json({ ok: true });
   });
+
+  // Always return JSON for unmatched /api/* routes instead of falling through to SPA HTML
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // Always return JSON for Express/body-parser errors on /api/*
+  app.use(
+    (
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (!req.path.startsWith('/api')) {
+        next(err);
+        return;
+      }
+      const status =
+        typeof (err as { status?: unknown })?.status === 'number'
+          ? ((err as { status: number }).status)
+          : 500;
+      const message =
+        err instanceof Error ? err.message : 'Unexpected server error.';
+      res.status(status).json({ error: message });
+    }
+  );
 
   return app;
 }

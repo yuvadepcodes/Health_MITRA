@@ -2,6 +2,7 @@ import { useState, type ChangeEvent } from 'react';
 import { FileUp, Image as ImageIcon, Loader2, Sparkles, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { DocumentType, LanguageCode, Medication, Patient, VaultDocument } from '../types';
+import { parseApiJson } from '../utils/api';
 import {
   fetchSpandanaRealPrescriptionDemo,
   LANG_FULL_NAMES,
@@ -99,7 +100,12 @@ export function UploadModal({ open, patient, onClose, onParsedSuccess }: UploadM
           targetLanguage: patient.preferredLanguage as LanguageCode,
         }),
       });
-      const data = await res.json();
+      const data = await parseApiJson<{
+        error?: string;
+        document: VaultDocument;
+        medications?: Medication[];
+        updatedImmediately?: boolean;
+      }>(res);
       if (!res.ok) {
         throw new Error(data.error || 'Could not parse document.');
       }

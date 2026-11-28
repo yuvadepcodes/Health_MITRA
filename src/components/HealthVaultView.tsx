@@ -20,6 +20,7 @@ import type {
   Patient,
   VaultDocument,
 } from '../types';
+import { parseApiJson } from '../utils/api';
 import { LANG_FULL_NAMES } from '../utils/localization';
 
 interface HealthVaultViewProps {
@@ -145,7 +146,7 @@ export function HealthVaultView({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, language }),
       });
-      const data = await res.json();
+      const data = await parseApiJson<{ audioBase64?: string; audioMimeType?: string }>(res);
       if (res.ok && data.audioBase64) {
         const audio = new Audio(`data:${data.audioMimeType};base64,${data.audioBase64}`);
         audioRef.current = audio;

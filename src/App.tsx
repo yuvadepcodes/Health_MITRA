@@ -19,6 +19,7 @@ import type {
   VaultDocument,
   WorkspaceTab,
 } from './types';
+import { parseApiJson } from './utils/api';
 
 interface HardwarePopupEvent {
   id: string;
@@ -182,8 +183,8 @@ export default function App() {
   const fetchState = async () => {
     try {
       const res = await fetch('/api/state');
-      if (!res.ok) throw new Error('Failed to load clinical workspace.');
-      const data = (await res.json()) as ClinicalStateSnapshot;
+      const data = await parseApiJson<ClinicalStateSnapshot & { error?: string }>(res);
+      if (!res.ok) throw new Error(data.error || 'Failed to load clinical workspace.');
       applySnapshot(data);
       setErrorMsg('');
     } catch (err) {
@@ -366,8 +367,8 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ patientId: currentPatient.id }),
       });
-      if (!res.ok) throw new Error('Failed to reset adherence');
-      const data = await res.json();
+      const data = await parseApiJson<{ error?: string; state: ClinicalStateSnapshot }>(res);
+      if (!res.ok) throw new Error(data.error || 'Failed to reset adherence');
       applySnapshot(data.state);
       showToast('Demo reset: Adherence set back to 0/3');
     } catch {

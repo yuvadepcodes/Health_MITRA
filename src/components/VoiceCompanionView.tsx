@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, Send, ShieldAlert, Square, Volume2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { Medication, Patient, VaultDocument, VoiceTurn } from '../types';
+import { parseApiJson } from '../utils/api';
 import { LANG_FULL_NAMES, VOICE_SAMPLE_PROMPTS } from '../utils/localization';
 
 interface VoiceCompanionViewProps {
@@ -39,9 +40,20 @@ export function VoiceCompanionView({
     feedEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [turns, processing]);
 
+  const audioUrlRef = useRef<string | null>(null);
+
   useEffect(() => {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+      if (audioElRef.current) {
+        audioElRef.current.pause();
+      }
+      if (audioUrlRef.current) {
+        URL.revokeObjectURL(audioUrlRef.current);
+      }
       audioCtxRef.current?.close().catch(() => undefined);
     };
   }, []);
@@ -50,7 +62,26 @@ export function VoiceCompanionView({
     if (audioElRef.current) {
       audioElRef.current.pause();
     }
-    const audio = new Audio(`data:${mimeType};base64,${base64}`);
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+
+    let audioSrc = `data:${mimeType};base64,${base64}`;
+    try {
+      const byteStr = atob(base64);
+      const bytes = new Uint8Array(byteStr.length);
+      for (let i = 0; i < byteStr.length; i++) {
+        bytes[i] = byteStr.charCodeAt(i);
+      }
+      const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mimeType || 'audio/wav' }));
+      audioUrlRef.current = blobUrl;
+      audioSrc = blobUrl;
+    } catch {
+      // Fall back to data URI if atob fails
+    }
+
+    const audio = new Audio(audioSrc);
     audioElRef.current = audio;
     setPlayingId(turnId);
     audio.onended = () => setPlayingId(null);
@@ -90,18 +121,26 @@ export function VoiceCompanionView({
           ...payload,
         }),
       });
-      const data = await res.json();
+      const data = await parseApiJson<{
+        error?: string;
+        transcript?: string;
+        replyText?: string;
+        audioBase64?: string | null;
+        audioMimeType?: string | null;
+        engine?: string;
+      }>(res);
       if (!res.ok) {
         throw new Error(data.error || 'Voice assistant request failed.');
       }
 
       if (!payload.textQuery && data.transcript) {
+        const transcriptText = data.transcript;
         setTurns((prev) => [
           ...prev,
           {
             id: optimisticId,
             role: 'user',
-            text: data.transcript,
+            text: transcriptText,
             language: patient.preferredLanguage,
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           },
@@ -109,16 +148,17 @@ export function VoiceCompanionView({
       }
 
       const replyId = `a-${Date.now()}`;
+      const replyText = data.replyText ?? '';
       setTurns((prev) => [
         ...prev,
         {
           id: replyId,
           role: 'assistant',
-          text: data.replyText,
+          text: replyText,
           language: patient.preferredLanguage,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          audioBase64: data.audioBase64,
-          audioMimeType: data.audioMimeType,
+          audioBase64: data.audioBase64 ?? null,
+          audioMimeType: data.audioMimeType ?? null,
           engine: data.engine,
         },
       ]);
@@ -137,7 +177,18 @@ export function VoiceCompanionView({
     setErrorMsg('');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
+      const preferredTypes = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+        'audio/ogg;codecs=opus',
+      ];
+      const chosenType = preferredTypes.find(
+        (t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)
+      );
+      const recorder = chosenType
+        ? new MediaRecorder(stream, { mimeType: chosenType })
+        : new MediaRecorder(stream);
       audioChunksRef.current = [];
 
       // Real-time Web Audio visualizer
@@ -171,7 +222,12 @@ export function VoiceCompanionView({
         ctx.close().catch(() => undefined);
         stream.getTracks().forEach((t) => t.stop());
 
-        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        const mime = recorder.mimeType || chosenType || 'audio/webm';
+        const blob = new Blob(audioChunksRef.current, { type: mime });
+        if (blob.size < 256) {
+          setErrorMsg('No audio was captured. Please hold Speak a little longer or type your question.');
+          return;
+        }
         const reader = new FileReader();
         reader.onload = () => {
           const resStr = String(reader.result || '');
@@ -179,8 +235,10 @@ export function VoiceCompanionView({
           if (b64) {
             submitVoiceQuery({
               audioBase64: b64,
-              audioMimeType: blob.type || 'audio/webm',
+              audioMimeType: mime.split(';')[0] || 'audio/webm',
             });
+          } else {
+            setErrorMsg('Could not read recorded audio. Please try again.');
           }
         };
         reader.readAsDataURL(blob);

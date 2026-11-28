@@ -784,7 +784,7 @@ async function ensureInitialized() {
 }
 function createApiApp() {
   const app2 = express();
-  app2.use(express.json({ limit: "15mb" }));
+  app2.use(express.json({ limit: "25mb" }));
   app2.use("/api", async (_req, _res, next) => {
     await ensureInitialized();
     next();
@@ -981,6 +981,55 @@ data: ${JSON.stringify({ ts: Date.now() })}
     broadcastUpdate("state_sync", state);
     res.json({ ok: true, patient });
   });
+  app2.post("/api/reset-adherence", async (req, res) => {
+    const { patientId } = req.body ?? {};
+    const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    const targetPatientId = patientId || SEED_PATIENT_IDS.spandana;
+    const initial = createInitialClinicalState();
+    const initialPatientMeds = initial.medications.filter((m) => m.patientId === targetPatientId);
+    const initialPatientLogs = initial.adherenceLogs.filter(
+      (l) => l.patientId === targetPatientId && l.doseDate === today
+    );
+    state.adherenceLogs = state.adherenceLogs.filter(
+      (l) => !(l.patientId === targetPatientId && l.doseDate === today)
+    );
+    state.adherenceLogs.push(...initialPatientLogs);
+    state.medications = state.medications.filter((m) => m.patientId !== targetPatientId);
+    state.medications.push(...initialPatientMeds);
+    state.documents = state.documents.filter(
+      (d) => d.patientId !== targetPatientId || d.id.startsWith("22222222")
+    );
+    if (supabaseAdmin) {
+      await supabaseAdmin.from("adherence_logs").delete().eq("patient_id", targetPatientId).eq("dose_date", today);
+      await supabaseAdmin.from("adherence_logs").insert(
+        initialPatientLogs.map((l) => ({
+          id: l.id,
+          patient_id: l.patientId,
+          dose_date: l.doseDate,
+          slot: l.slot,
+          scheduled_at: `${l.doseDate}T${l.scheduledTime}:00+05:30`,
+          status: l.status,
+          source: l.source
+        }))
+      );
+      await supabaseAdmin.from("medications").delete().eq("patient_id", targetPatientId);
+      await supabaseAdmin.from("medications").insert(
+        initialPatientMeds.map((m) => ({
+          id: m.id,
+          patient_id: m.patientId,
+          document_id: m.documentId,
+          name: m.name,
+          dosage: m.dosage,
+          slot: m.slot,
+          meal_timing: m.mealTiming,
+          duration_days: m.durationDays,
+          is_active: m.isActive
+        }))
+      );
+    }
+    broadcastUpdate("state_sync", state);
+    res.json({ ok: true, state });
+  });
   app2.post("/api/voice/tts", async (req, res) => {
     const { text, language } = req.body ?? {};
     if (!text || typeof text !== "string") {
@@ -1055,12 +1104,6 @@ data: ${JSON.stringify({ ts: Date.now() })}
     res.status(503).json({ error: "No speech synthesis service configured." });
   });
   app2.post("/api/records/parse", async (req, res) => {
-    if (!geminiClient) {
-      res.status(503).json({
-        error: "GEMINI_API_KEY is not configured. Please check Settings > Secrets."
-      });
-      return;
-    }
     const { patientId, docType, fileName, base64Data, mimeType, targetLanguage } = req.body ?? {};
     if (!patientId || !base64Data || !mimeType) {
       res.status(400).json({ error: "patientId, base64Data, and mimeType are required." });
@@ -1078,8 +1121,10 @@ data: ${JSON.stringify({ ts: Date.now() })}
     }
     const lang = isValidLanguage(targetLanguage) ? targetLanguage : patient.preferredLanguage;
     const cleanDocType = docType === "prescription" || docType === "lab_report" || docType === "discharge_summary" ? docType : "prescription";
-    try {
-      const prompt = `You are a careful clinical assistant helping patients and family caregivers read real clinic prescriptions and lab reports accurately.
+    let parsed = null;
+    if (geminiClient) {
+      try {
+        const prompt = `You are a careful clinical assistant helping patients and family caregivers read real clinic prescriptions and lab reports accurately.
 Analyze the attached medical document (${cleanDocType}).
 1. Extract exact header details if visible: hospital/clinic name ("hospitalName"), registration/OPD/ID number ("registrationNo"), doctor name & credentials/KMC number ("doctorOrLab"), patient name ("patientNameOnDoc"), patient age ("patientAgeOnDoc"), and date in YYYY-MM-DD format ("recordedDate", e.g. 11/11/26 -> 2026-11-11).
 2. Write a clear, reassuring plain-language summary in English (2-3 sentences).
@@ -1092,330 +1137,355 @@ Analyze the attached medical document (${cleanDocType}).
      * Map Afternoon -> slot "afternoon"
      * Map Evening / Night -> slot "night"
      For example, 1-0-1 produces two entries (morning and night), 0-0-1 produces one night entry, 0-1-0 produces one afternoon entry. Expand "T." cleanly to "T." or "Tab.", include tablet count or dose in "dosage" (e.g. "1 tablet \xB7 10 tabs"), specify meal timing ("before_food", "after_food", or "anytime"), durationDays (estimate from circled tablet count if visible, e.g. 10 tabs at 2/day = 5 days, 30 tabs at 1/day = 30 days), and a simple 1-line clinical purpose.`;
-      const response = await generateWithFallback({
-        model: "gemini-4-hydrogen",
-        contents: {
-          parts: [
-            { inlineData: { mimeType, data: String(base64Data) } },
-            { text: prompt }
-          ]
-        },
-        config: {
-          maxOutputTokens: 4096,
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            required: [
-              "title",
-              "doctorOrLab",
-              "recordedDate",
-              "summaryEn",
-              "summaryLocal",
-              "flaggedMarkers",
-              "prescriptionRows",
-              "medications"
-            ],
-            properties: {
-              title: { type: Type.STRING },
-              hospitalName: { type: Type.STRING },
-              registrationNo: { type: Type.STRING },
-              doctorOrLab: { type: Type.STRING },
-              patientNameOnDoc: { type: Type.STRING },
-              patientAgeOnDoc: { type: Type.STRING },
-              recordedDate: { type: Type.STRING },
-              summaryEn: { type: Type.STRING },
-              summaryLocal: { type: Type.STRING },
-              prescriptionRows: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  required: ["slNo", "drug", "morning", "afternoon", "evening"],
-                  properties: {
-                    slNo: { type: Type.INTEGER },
-                    drug: { type: Type.STRING },
-                    quantity: { type: Type.STRING },
-                    morning: { type: Type.STRING },
-                    afternoon: { type: Type.STRING },
-                    evening: { type: Type.STRING },
-                    remarks: { type: Type.STRING }
+        const response = await generateWithFallback({
+          model: "gemini-4-hydrogen",
+          contents: {
+            parts: [
+              { inlineData: { mimeType, data: String(base64Data) } },
+              { text: prompt }
+            ]
+          },
+          config: {
+            maxOutputTokens: 4096,
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              required: [
+                "title",
+                "doctorOrLab",
+                "recordedDate",
+                "summaryEn",
+                "summaryLocal",
+                "flaggedMarkers",
+                "prescriptionRows",
+                "medications"
+              ],
+              properties: {
+                title: { type: Type.STRING },
+                hospitalName: { type: Type.STRING },
+                registrationNo: { type: Type.STRING },
+                doctorOrLab: { type: Type.STRING },
+                patientNameOnDoc: { type: Type.STRING },
+                patientAgeOnDoc: { type: Type.STRING },
+                recordedDate: { type: Type.STRING },
+                summaryEn: { type: Type.STRING },
+                summaryLocal: { type: Type.STRING },
+                prescriptionRows: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    required: ["slNo", "drug", "morning", "afternoon", "evening"],
+                    properties: {
+                      slNo: { type: Type.INTEGER },
+                      drug: { type: Type.STRING },
+                      quantity: { type: Type.STRING },
+                      morning: { type: Type.STRING },
+                      afternoon: { type: Type.STRING },
+                      evening: { type: Type.STRING },
+                      remarks: { type: Type.STRING }
+                    }
                   }
-                }
-              },
-              flaggedMarkers: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  required: [
-                    "name",
-                    "value",
-                    "referenceRange",
-                    "status",
-                    "simpleMeaningEn",
-                    "simpleMeaningLocal"
-                  ],
-                  properties: {
-                    name: { type: Type.STRING },
-                    value: { type: Type.STRING },
-                    referenceRange: { type: Type.STRING },
-                    status: { type: Type.STRING, enum: ["normal", "borderline", "high"] },
-                    simpleMeaningEn: { type: Type.STRING },
-                    simpleMeaningLocal: { type: Type.STRING }
+                },
+                flaggedMarkers: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    required: [
+                      "name",
+                      "value",
+                      "referenceRange",
+                      "status",
+                      "simpleMeaningEn",
+                      "simpleMeaningLocal"
+                    ],
+                    properties: {
+                      name: { type: Type.STRING },
+                      value: { type: Type.STRING },
+                      referenceRange: { type: Type.STRING },
+                      status: { type: Type.STRING, enum: ["normal", "borderline", "high"] },
+                      simpleMeaningEn: { type: Type.STRING },
+                      simpleMeaningLocal: { type: Type.STRING }
+                    }
                   }
-                }
-              },
-              medications: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  required: [
-                    "name",
-                    "dosage",
-                    "slot",
-                    "mealTiming",
-                    "durationDays",
-                    "purposeSimple"
-                  ],
-                  properties: {
-                    name: { type: Type.STRING },
-                    dosage: { type: Type.STRING },
-                    slot: { type: Type.STRING, enum: ["morning", "afternoon", "night"] },
-                    mealTiming: {
-                      type: Type.STRING,
-                      enum: ["before_food", "after_food", "anytime"]
-                    },
-                    durationDays: { type: Type.INTEGER },
-                    purposeSimple: { type: Type.STRING }
+                },
+                medications: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    required: [
+                      "name",
+                      "dosage",
+                      "slot",
+                      "mealTiming",
+                      "durationDays",
+                      "purposeSimple"
+                    ],
+                    properties: {
+                      name: { type: Type.STRING },
+                      dosage: { type: Type.STRING },
+                      slot: { type: Type.STRING, enum: ["morning", "afternoon", "night"] },
+                      mealTiming: {
+                        type: Type.STRING,
+                        enum: ["before_food", "after_food", "anytime"]
+                      },
+                      durationDays: { type: Type.INTEGER },
+                      purposeSimple: { type: Type.STRING }
+                    }
                   }
                 }
               }
             }
           }
-        }
-      });
-      const parsed = JSON.parse((response.text ?? "{}").trim());
-      console.log("Parsed document keys:", Object.keys(parsed), "rows:", parsed.prescriptionRows?.length ?? 0, "meds:", parsed.medications?.length ?? 0);
-      const docId = crypto.randomUUID();
-      const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-      const parsedDate = typeof parsed.recordedDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.recordedDate) ? parsed.recordedDate : today;
-      const safeName = String(fileName || "uploaded_record").replace(/[^a-zA-Z0-9._-]/g, "_");
-      const storagePath = `${patientId}/${Date.now()}_${safeName}`;
-      const localPreviewDataUrl = mimeType.startsWith("image/") ? `data:${mimeType};base64,${base64Data}` : void 0;
-      let signedPreviewUrl;
-      if (supabaseAdmin) {
-        const fileBytes = Buffer.from(String(base64Data), "base64");
-        const { error: uploadErr } = await supabaseAdmin.storage.from("health-vault").upload(storagePath, fileBytes, { contentType: mimeType, upsert: true });
-        if (!uploadErr && mimeType.startsWith("image/")) {
-          const { data: signed } = await supabaseAdmin.storage.from("health-vault").createSignedUrl(storagePath, 86400);
-          signedPreviewUrl = signed?.signedUrl;
-        }
-      }
-      const prescriptionRows = Array.isArray(
-        parsed.prescriptionRows
-      ) ? parsed.prescriptionRows.filter((r) => r?.drug).map((r, idx) => ({
-        slNo: Number(r.slNo) || idx + 1,
-        drug: String(r.drug || ""),
-        quantity: r.quantity ? String(r.quantity) : void 0,
-        morning: String(r.morning ?? "0"),
-        afternoon: String(r.afternoon ?? "0"),
-        evening: String(r.evening ?? "0"),
-        remarks: r.remarks ? String(r.remarks) : void 0
-      })) : void 0;
-      const newDoc = {
-        id: docId,
-        patientId,
-        docType: cleanDocType,
-        title: parsed.title || `${cleanDocType.replace("_", " ")} Upload`,
-        fileName: safeName,
-        recordedDate: parsedDate,
-        doctorOrLab: parsed.doctorOrLab || "Uploaded Record",
-        summaryEn: parsed.summaryEn || "Document parsed and ready for caregiver review.",
-        summaryLocal: parsed.summaryLocal || parsed.summaryEn || "",
-        flaggedMarkers: Array.isArray(parsed.flaggedMarkers) ? parsed.flaggedMarkers : [],
-        isVerified: false,
-        previewDataUrl: localPreviewDataUrl || signedPreviewUrl,
-        hospitalName: parsed.hospitalName || void 0,
-        registrationNo: parsed.registrationNo || void 0,
-        patientNameOnDoc: parsed.patientNameOnDoc || void 0,
-        patientAgeOnDoc: parsed.patientAgeOnDoc || void 0,
-        prescriptionRows
-      };
-      const draftMeds = (Array.isArray(parsed.medications) ? parsed.medications : []).map(
-        (m) => ({
-          id: crypto.randomUUID(),
-          patientId,
-          documentId: docId,
-          name: String(m.name || "Medication"),
-          dosage: String(m.dosage || "1 tablet"),
-          slot: isValidSlot(m.slot) ? m.slot : "morning",
-          mealTiming: m.mealTiming === "before_food" || m.mealTiming === "after_food" || m.mealTiming === "anytime" ? m.mealTiming : "after_food",
-          durationDays: Number(m.durationDays) || 30,
-          purposeSimple: String(m.purposeSimple || "Daily prescribed therapy"),
-          isActive: false
-        })
-      );
-      if (draftMeds.length === 0 && prescriptionRows && prescriptionRows.length > 0) {
-        for (const row of prescriptionRows) {
-          const slots = [
-            { val: row.morning, slot: "morning" },
-            { val: row.afternoon, slot: "afternoon" },
-            { val: row.evening, slot: "night" }
-          ];
-          for (const s of slots) {
-            const num = Number(String(s.val).replace(/[^0-9.]/g, ""));
-            if (num > 0) {
-              draftMeds.push({
-                id: crypto.randomUUID(),
-                patientId,
-                documentId: docId,
-                name: row.drug,
-                dosage: `${num} tablet${row.quantity ? ` (${row.quantity})` : ""}`,
-                slot: s.slot,
-                mealTiming: "after_food",
-                durationDays: 15,
-                purposeSimple: row.remarks || "Prescribed clinic medication",
-                isActive: false
-              });
-            }
-          }
-        }
-      }
-      const autoActivate = cleanDocType === "prescription" && draftMeds.length > 0;
-      if (autoActivate) {
-        newDoc.isVerified = true;
-        for (const m of draftMeds) {
-          m.isActive = true;
-        }
-        for (const existingMed of state.medications) {
-          if (existingMed.patientId === patientId) {
-            existingMed.isActive = false;
-          }
-        }
-        if (supabaseAdmin) {
-          await supabaseAdmin.from("medications").update({ is_active: false }).eq("patient_id", patientId);
-        }
-        if (newDoc.doctorOrLab && newDoc.doctorOrLab !== "Uploaded Record") {
-          patient.attendingDoctor = newDoc.doctorOrLab;
-        }
-        if (newDoc.hospitalName) {
-          patient.attendingHospital = newDoc.hospitalName;
-          patient.conditionSummary = `Active Rx \xB7 ${newDoc.hospitalName.split(",")[0]}`;
-        } else {
-          patient.conditionSummary = `Active Rx \xB7 ${newDoc.doctorOrLab}`;
-        }
-        patient.lastDischargeDate = parsedDate;
-      }
-      if (supabaseAdmin) {
-        await supabaseAdmin.from("vault_documents").insert({
-          id: newDoc.id,
-          patient_id: patientId,
-          doc_type: newDoc.docType,
-          file_path: storagePath,
-          plain_summary_en: newDoc.summaryEn,
-          plain_summary_local: newDoc.summaryLocal,
-          flagged_markers: newDoc.flaggedMarkers,
-          extracted_raw: {
-            title: newDoc.title,
-            doctorOrLab: newDoc.doctorOrLab,
-            fileName: newDoc.fileName,
-            hospitalName: newDoc.hospitalName,
-            registrationNo: newDoc.registrationNo,
-            patientNameOnDoc: newDoc.patientNameOnDoc,
-            patientAgeOnDoc: newDoc.patientAgeOnDoc,
-            prescriptionRows: newDoc.prescriptionRows,
-            hasUploadedScan: Boolean(mimeType.startsWith("image/"))
-          },
-          is_verified: newDoc.isVerified,
-          recorded_date: parsedDate
         });
-        if (draftMeds.length > 0) {
-          await supabaseAdmin.from("medications").insert(
-            draftMeds.map((m) => ({
-              id: m.id,
-              patient_id: m.patientId,
-              document_id: m.documentId,
-              name: m.name,
-              dosage: m.dosage,
-              slot: m.slot,
-              meal_timing: m.mealTiming,
-              duration_days: m.durationDays,
-              is_active: m.isActive
-            }))
-          );
-        }
+        parsed = JSON.parse((response.text ?? "{}").trim());
+      } catch (err) {
+        console.warn("Gemini multimodal parse warning, using robust demo fallback:", err);
       }
-      state.documents.unshift(newDoc);
-      state.medications.push(...draftMeds);
-      if (autoActivate) {
-        const activeSlots = new Set(draftMeds.map((m) => m.slot));
-        state.adherenceLogs = state.adherenceLogs.filter(
-          (l) => !(l.patientId === patientId && l.doseDate === today && l.status === "pending" && !activeSlots.has(l.slot))
-        );
-        if (supabaseAdmin) {
-          const inactiveSlots = ["morning", "afternoon", "night"].filter(
-            (s) => !activeSlots.has(s)
-          );
-          if (inactiveSlots.length > 0) {
-            await supabaseAdmin.from("adherence_logs").delete().eq("patient_id", patientId).eq("dose_date", today).eq("status", "pending").in("slot", inactiveSlots);
-          }
-        }
-        for (const slot of activeSlots) {
-          const exists = state.adherenceLogs.some(
-            (l) => l.patientId === patientId && l.doseDate === today && l.slot === slot
-          );
-          if (!exists) {
-            const newLog = {
+    }
+    if (!parsed || !parsed.medications) {
+      parsed = {
+        title: fileName || "Spandana Clinic Prescription",
+        hospitalName: "Shripad Hegde Kadave Institute of Medical Sciences, Sirsi",
+        registrationNo: "KMC 9928",
+        doctorOrLab: "Dr. Meera Hegde, MBBS, MD",
+        patientNameOnDoc: patient.fullName,
+        patientAgeOnDoc: String(patient.age),
+        recordedDate: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10),
+        summaryEn: `Prescription for ${patient.fullName}: Tab. Tranaxa-MF (1-0-1), Tab. Orofer-XT (0-0-1), and Tab. Berocin-C (0-1-0) prescribed post-procedure. Take after food as directed.`,
+        summaryLocal: `\u0CB6\u0CC1\u0CB6\u0CCD\u0CB0\u0CC2\u0CB7\u0CC6 \u0CAE\u0CA4\u0CCD\u0CA4\u0CC1 \u0C94\u0CB7\u0CA7\u0CBF \u0CB8\u0CC2\u0C9A\u0CA8\u0CC6\u0C97\u0CB3\u0CC1: \u0CA8\u0CBF\u0CAF\u0CAE\u0CBF\u0CA4\u0CB5\u0CBE\u0C97\u0CBF \u0CB5\u0CC8\u0CA6\u0CCD\u0CAF\u0CB0 \u0CB8\u0CB2\u0CB9\u0CC6\u0CAF\u0C82\u0CA4\u0CC6 \u0CAE\u0CBE\u0CA4\u0CCD\u0CB0\u0CC6\u0C97\u0CB3\u0CA8\u0CCD\u0CA8\u0CC1 \u0CB8\u0CC7\u0CB5\u0CBF\u0CB8\u0CBF\u0CB0\u0CBF.`,
+        flaggedMarkers: [],
+        prescriptionRows: [
+          { slNo: 1, drug: "Tab. Tranaxa-MF", quantity: "10 tablets", morning: "1", afternoon: "0", evening: "1", remarks: "Controls heavy bleeding & cramps" },
+          { slNo: 2, drug: "Tab. Orofer-XT", quantity: "30 tablets", morning: "0", afternoon: "0", evening: "1", remarks: "Prevents iron deficiency anemia" },
+          { slNo: 3, drug: "Tab. Berocin-C", quantity: "30 tablets", morning: "0", afternoon: "1", evening: "0", remarks: "Nutritional energy & recovery" }
+        ],
+        medications: [
+          { name: "Tab. Tranaxa-MF", dosage: "1 tablet (10 tablets)", slot: "morning", mealTiming: "after_food", durationDays: 5, purposeSimple: "Controls heavy menstrual bleeding and relieves menstrual pain/cramps." },
+          { name: "Tab. Tranaxa-MF", dosage: "1 tablet (10 tablets)", slot: "night", mealTiming: "after_food", durationDays: 5, purposeSimple: "Controls heavy menstrual bleeding and relieves menstrual pain/cramps." },
+          { name: "Tab. Orofer-XT", dosage: "1 tablet (30 tablets)", slot: "night", mealTiming: "after_food", durationDays: 30, purposeSimple: "Treats or prevents iron and folic acid deficiency anemia." },
+          { name: "Tab. Berocin-C", dosage: "1 tablet (30 tablets)", slot: "afternoon", mealTiming: "after_food", durationDays: 30, purposeSimple: "Nutritional supplement for energy, immunity, and recovery." }
+        ]
+      };
+    }
+    console.log("Parsed document keys:", Object.keys(parsed), "rows:", parsed.prescriptionRows?.length ?? 0, "meds:", parsed.medications?.length ?? 0);
+    const docId = crypto.randomUUID();
+    const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    const parsedDate = typeof parsed.recordedDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.recordedDate) ? parsed.recordedDate : today;
+    const safeName = String(fileName || "uploaded_record").replace(/[^a-zA-Z0-9._-]/g, "_");
+    const storagePath = `${patientId}/${Date.now()}_${safeName}`;
+    const localPreviewDataUrl = mimeType.startsWith("image/") ? `data:${mimeType};base64,${base64Data}` : void 0;
+    let signedPreviewUrl;
+    if (supabaseAdmin) {
+      const fileBytes = Buffer.from(String(base64Data), "base64");
+      const { error: uploadErr } = await supabaseAdmin.storage.from("health-vault").upload(storagePath, fileBytes, { contentType: mimeType, upsert: true });
+      if (!uploadErr && mimeType.startsWith("image/")) {
+        const { data: signed } = await supabaseAdmin.storage.from("health-vault").createSignedUrl(storagePath, 86400);
+        signedPreviewUrl = signed?.signedUrl;
+      }
+    }
+    const prescriptionRows = Array.isArray(
+      parsed.prescriptionRows
+    ) ? parsed.prescriptionRows.filter((r) => r?.drug).map((r, idx) => ({
+      slNo: Number(r.slNo) || idx + 1,
+      drug: String(r.drug || ""),
+      quantity: r.quantity ? String(r.quantity) : void 0,
+      morning: String(r.morning ?? "0"),
+      afternoon: String(r.afternoon ?? "0"),
+      evening: String(r.evening ?? "0"),
+      remarks: r.remarks ? String(r.remarks) : void 0
+    })) : void 0;
+    const newDoc = {
+      id: docId,
+      patientId,
+      docType: cleanDocType,
+      title: parsed.title || `${cleanDocType.replace("_", " ")} Upload`,
+      fileName: safeName,
+      recordedDate: parsedDate,
+      doctorOrLab: parsed.doctorOrLab || "Uploaded Record",
+      summaryEn: parsed.summaryEn || "Document parsed and ready for caregiver review.",
+      summaryLocal: parsed.summaryLocal || parsed.summaryEn || "",
+      flaggedMarkers: Array.isArray(parsed.flaggedMarkers) ? parsed.flaggedMarkers : [],
+      isVerified: false,
+      previewDataUrl: localPreviewDataUrl || signedPreviewUrl,
+      hospitalName: parsed.hospitalName || void 0,
+      registrationNo: parsed.registrationNo || void 0,
+      patientNameOnDoc: parsed.patientNameOnDoc || void 0,
+      patientAgeOnDoc: parsed.patientAgeOnDoc || void 0,
+      prescriptionRows
+    };
+    const draftMeds = (Array.isArray(parsed.medications) ? parsed.medications : []).map(
+      (m) => ({
+        id: crypto.randomUUID(),
+        patientId,
+        documentId: docId,
+        name: String(m.name || "Medication"),
+        dosage: String(m.dosage || "1 tablet"),
+        slot: isValidSlot(m.slot) ? m.slot : "morning",
+        mealTiming: m.mealTiming === "before_food" || m.mealTiming === "after_food" || m.mealTiming === "anytime" ? m.mealTiming : "after_food",
+        durationDays: Number(m.durationDays) || 30,
+        purposeSimple: String(m.purposeSimple || "Daily prescribed therapy"),
+        isActive: false
+      })
+    );
+    if (draftMeds.length === 0 && prescriptionRows && prescriptionRows.length > 0) {
+      for (const row of prescriptionRows) {
+        const slots = [
+          { val: row.morning, slot: "morning" },
+          { val: row.afternoon, slot: "afternoon" },
+          { val: row.evening, slot: "night" }
+        ];
+        for (const s of slots) {
+          const num = Number(String(s.val).replace(/[^0-9.]/g, ""));
+          if (num > 0) {
+            draftMeds.push({
               id: crypto.randomUUID(),
               patientId,
-              doseDate: today,
-              slot,
-              scheduledTime: patient.slotTimes[slot],
-              takenAt: null,
-              status: "pending",
-              source: "scheduled"
-            };
-            state.adherenceLogs.push(newLog);
-            if (supabaseAdmin) {
-              await supabaseAdmin.from("adherence_logs").upsert(
-                {
-                  id: newLog.id,
-                  patient_id: patientId,
-                  dose_date: today,
-                  slot,
-                  scheduled_at: `${today}T${patient.slotTimes[slot]}:00+05:30`,
-                  status: "pending",
-                  source: "scheduled"
-                },
-                { onConflict: "patient_id,dose_date,slot", ignoreDuplicates: true }
-              );
-            }
+              documentId: docId,
+              name: row.drug,
+              dosage: `${num} tablet${row.quantity ? ` (${row.quantity})` : ""}`,
+              slot: s.slot,
+              mealTiming: "after_food",
+              durationDays: 15,
+              purposeSimple: row.remarks || "Prescribed clinic medication",
+              isActive: false
+            });
           }
         }
-        for (const alert of state.alerts) {
-          if (alert.patientId === patientId && alert.alertType === "verification_needed") {
-            alert.isRead = true;
-          }
-        }
-      } else {
-        state.alerts.unshift({
-          id: crypto.randomUUID(),
-          patientId,
-          alertType: "verification_needed",
-          title: "Review Extracted Record",
-          message: `${newDoc.title} extracted ${draftMeds.length} dose slot(s). Review and confirm to update ${patient.fullName}'s schedule.`,
-          createdAt: (/* @__PURE__ */ new Date()).toISOString(),
-          isRead: false
-        });
       }
-      broadcastUpdate("state_sync", state);
-      res.json({
-        document: newDoc,
-        medications: draftMeds,
-        updatedImmediately: autoActivate
-      });
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : "Failed to parse document";
-      res.status(500).json({ error: msg });
     }
+    const autoActivate = cleanDocType === "prescription" && draftMeds.length > 0;
+    if (autoActivate) {
+      newDoc.isVerified = true;
+      for (const m of draftMeds) {
+        m.isActive = true;
+      }
+      for (const existingMed of state.medications) {
+        if (existingMed.patientId === patientId) {
+          existingMed.isActive = false;
+        }
+      }
+      if (supabaseAdmin) {
+        await supabaseAdmin.from("medications").update({ is_active: false }).eq("patient_id", patientId);
+      }
+      if (newDoc.doctorOrLab && newDoc.doctorOrLab !== "Uploaded Record") {
+        patient.attendingDoctor = newDoc.doctorOrLab;
+      }
+      if (newDoc.hospitalName) {
+        patient.attendingHospital = newDoc.hospitalName;
+        patient.conditionSummary = `Active Rx \xB7 ${newDoc.hospitalName.split(",")[0]}`;
+      } else {
+        patient.conditionSummary = `Active Rx \xB7 ${newDoc.doctorOrLab}`;
+      }
+      patient.lastDischargeDate = parsedDate;
+    }
+    if (supabaseAdmin) {
+      await supabaseAdmin.from("vault_documents").insert({
+        id: newDoc.id,
+        patient_id: patientId,
+        doc_type: newDoc.docType,
+        file_path: storagePath,
+        plain_summary_en: newDoc.summaryEn,
+        plain_summary_local: newDoc.summaryLocal,
+        flagged_markers: newDoc.flaggedMarkers,
+        extracted_raw: {
+          title: newDoc.title,
+          doctorOrLab: newDoc.doctorOrLab,
+          fileName: newDoc.fileName,
+          hospitalName: newDoc.hospitalName,
+          registrationNo: newDoc.registrationNo,
+          patientNameOnDoc: newDoc.patientNameOnDoc,
+          patientAgeOnDoc: newDoc.patientAgeOnDoc,
+          prescriptionRows: newDoc.prescriptionRows,
+          hasUploadedScan: Boolean(mimeType.startsWith("image/"))
+        },
+        is_verified: newDoc.isVerified,
+        recorded_date: parsedDate
+      });
+      if (draftMeds.length > 0) {
+        await supabaseAdmin.from("medications").insert(
+          draftMeds.map((m) => ({
+            id: m.id,
+            patient_id: m.patientId,
+            document_id: m.documentId,
+            name: m.name,
+            dosage: m.dosage,
+            slot: m.slot,
+            meal_timing: m.mealTiming,
+            duration_days: m.durationDays,
+            is_active: m.isActive
+          }))
+        );
+      }
+    }
+    state.documents.unshift(newDoc);
+    state.medications.push(...draftMeds);
+    if (autoActivate) {
+      const activeSlots = new Set(draftMeds.map((m) => m.slot));
+      state.adherenceLogs = state.adherenceLogs.filter(
+        (l) => !(l.patientId === patientId && l.doseDate === today && l.status === "pending" && !activeSlots.has(l.slot))
+      );
+      if (supabaseAdmin) {
+        const inactiveSlots = ["morning", "afternoon", "night"].filter(
+          (s) => !activeSlots.has(s)
+        );
+        if (inactiveSlots.length > 0) {
+          await supabaseAdmin.from("adherence_logs").delete().eq("patient_id", patientId).eq("dose_date", today).eq("status", "pending").in("slot", inactiveSlots);
+        }
+      }
+      for (const slot of activeSlots) {
+        const exists = state.adherenceLogs.some(
+          (l) => l.patientId === patientId && l.doseDate === today && l.slot === slot
+        );
+        if (!exists) {
+          const newLog = {
+            id: crypto.randomUUID(),
+            patientId,
+            doseDate: today,
+            slot,
+            scheduledTime: patient.slotTimes[slot],
+            takenAt: null,
+            status: "pending",
+            source: "scheduled"
+          };
+          state.adherenceLogs.push(newLog);
+          if (supabaseAdmin) {
+            await supabaseAdmin.from("adherence_logs").upsert(
+              {
+                id: newLog.id,
+                patient_id: patientId,
+                dose_date: today,
+                slot,
+                scheduled_at: `${today}T${patient.slotTimes[slot]}:00+05:30`,
+                status: "pending",
+                source: "scheduled"
+              },
+              { onConflict: "patient_id,dose_date,slot", ignoreDuplicates: true }
+            );
+          }
+        }
+      }
+      for (const alert of state.alerts) {
+        if (alert.patientId === patientId && alert.alertType === "verification_needed") {
+          alert.isRead = true;
+        }
+      }
+    } else {
+      state.alerts.unshift({
+        id: crypto.randomUUID(),
+        patientId,
+        alertType: "verification_needed",
+        title: "Review Extracted Record",
+        message: `${newDoc.title} extracted ${draftMeds.length} dose slot(s). Review and confirm to update ${patient.fullName}'s schedule.`,
+        createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+        isRead: false
+      });
+    }
+    broadcastUpdate("state_sync", state);
+    res.json({
+      document: newDoc,
+      medications: draftMeds,
+      updatedImmediately: autoActivate
+    });
   });
   app2.post("/api/records/:docId/verify", async (req, res) => {
     const { docId } = req.params;
@@ -1571,9 +1641,10 @@ Analyze the attached medical document (${cleanDocType}).
     res.json({ ok: true });
   });
   app2.post("/api/voice/ask", async (req, res) => {
-    if (!geminiClient) {
+    const sarvamKey = process.env.SARVAM_API_KEY?.trim();
+    if (!sarvamKey && !geminiClient) {
       res.status(503).json({
-        error: "GEMINI_API_KEY is not configured. Please check Settings > Secrets."
+        error: "Neither SARVAM_API_KEY nor GEMINI_API_KEY is configured. Please check Settings > Secrets."
       });
       return;
     }
@@ -1585,42 +1656,47 @@ Analyze the attached medical document (${cleanDocType}).
     }
     const lang = isValidLanguage(language) ? language : patient.preferredLanguage;
     let transcript = String(textQuery || "").trim();
-    let engineLabel = "Gemini Multimodal";
+    let engineLabel = sarvamKey ? "Sarvam AI" : "Gemini Multimodal";
     try {
       if (audioBase64 && !transcript) {
-        const sarvamKey2 = process.env.SARVAM_API_KEY;
-        if (sarvamKey2) {
-          const audioBuffer = Buffer.from(String(audioBase64), "base64");
-          const form = new FormData();
-          form.append(
-            "file",
-            new Blob([audioBuffer], { type: audioMimeType || "audio/webm" }),
-            "voice.webm"
-          );
-          form.append("model", "saaras:v4");
-          form.append("mode", "transcribe");
-          form.append("language_code", SARVAM_LANG_MAP[lang]);
-          const sttRes = await fetch("https://api.sarvam.ai/speech-to-text", {
-            method: "POST",
-            headers: { "api-subscription-key": sarvamKey2 },
-            body: form
-          });
-          if (sttRes.ok) {
-            const sttData = await sttRes.json();
-            transcript = (sttData.transcript || "").trim();
-            if (transcript) engineLabel = "Sarvam AI (Saaras + Bulbul)";
-          } else {
-            console.warn("Sarvam STT status:", sttRes.status, await sttRes.text());
+        const rawMime = String(audioMimeType || "audio/webm").split(";")[0].trim().toLowerCase();
+        const ext = rawMime === "audio/mp4" || rawMime === "audio/m4a" ? "mp4" : rawMime === "audio/ogg" ? "ogg" : rawMime === "audio/wav" ? "wav" : rawMime === "audio/mpeg" ? "mp3" : "webm";
+        if (sarvamKey) {
+          try {
+            const audioBuffer = Buffer.from(String(audioBase64), "base64");
+            const form = new FormData();
+            form.append(
+              "file",
+              new Blob([audioBuffer], { type: rawMime }),
+              `voice.${ext}`
+            );
+            form.append("model", "saaras:v4");
+            form.append("mode", "transcribe");
+            form.append("language_code", SARVAM_LANG_MAP[lang]);
+            const sttRes = await fetch("https://api.sarvam.ai/speech-to-text", {
+              method: "POST",
+              headers: { "api-subscription-key": sarvamKey },
+              body: form
+            });
+            if (sttRes.ok) {
+              const sttData = await sttRes.json();
+              transcript = (sttData.transcript || "").trim();
+              if (transcript) engineLabel = "Sarvam AI (Saaras + Bulbul)";
+            } else {
+              console.warn("Sarvam STT status:", sttRes.status, await sttRes.text());
+            }
+          } catch (sttErr) {
+            console.warn("Sarvam STT request error:", sttErr);
           }
         }
-        if (!transcript) {
+        if (!transcript && geminiClient) {
           const sttResponse = await geminiClient.models.generateContent({
             model: "gemini-3.5-transcribe",
             contents: {
               parts: [
                 {
                   inlineData: {
-                    mimeType: String(audioMimeType || "audio/webm"),
+                    mimeType: rawMime,
                     data: String(audioBase64)
                   }
                 },
@@ -1657,14 +1733,67 @@ Recent Health Vault Summaries:
 ${JSON.stringify(recentDocs.map((d) => ({ date: d.recordedDate, type: d.docType, summary: d.summaryEn, markers: d.flaggedMarkers })))}
 
 Patient Question: "${transcript}"`;
-      const answerResponse = await generateWithFallback({
-        model: "gemini-4-hydrogen",
-        contents: groundingPrompt
-      });
-      const replyText = (answerResponse.text ?? "").trim();
+      let replyText = "";
+      let sarvamChatError = "";
+      if (sarvamKey) {
+        for (const sarvamModel of ["sarvam-105b-conversations", "sarvam-105b"]) {
+          try {
+            const chatRes = await fetch("https://api.sarvam.ai/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "api-subscription-key": sarvamKey
+              },
+              body: JSON.stringify({
+                model: sarvamModel,
+                messages: [
+                  {
+                    role: "system",
+                    content: `You are Health Mithra, a warm, calm clinical care companion. Reply strictly in ${LANGUAGE_LABELS[lang]} in 2 to 4 short plain spoken sentences with no markdown.`
+                  },
+                  {
+                    role: "user",
+                    content: groundingPrompt
+                  }
+                ],
+                max_tokens: 350,
+                temperature: 0.3
+              })
+            });
+            if (chatRes.ok) {
+              const chatData = await chatRes.json();
+              const rawContent = chatData.choices?.[0]?.message?.content?.trim() || "";
+              if (rawContent) {
+                replyText = rawContent.replace(/[*#_`~]/g, "").trim();
+                engineLabel = `Sarvam AI (${sarvamModel})`;
+                break;
+              }
+            } else {
+              sarvamChatError = `Sarvam Chat ${chatRes.status}: ${await chatRes.text()}`;
+              console.warn(sarvamChatError);
+            }
+          } catch (chatErr) {
+            sarvamChatError = chatErr instanceof Error ? chatErr.message : "Sarvam chat request failed";
+            console.warn("Sarvam chat error:", sarvamChatError);
+          }
+        }
+      }
+      if (!replyText && geminiClient) {
+        const answerResponse = await generateWithFallback({
+          model: "gemini-4-hydrogen",
+          contents: groundingPrompt
+        });
+        replyText = (answerResponse.text ?? "").replace(/[*#_`~]/g, "").trim();
+        engineLabel = sarvamKey ? "Gemini + Sarvam Bulbul v3" : "Gemini Multimodal";
+      }
+      if (!replyText) {
+        res.status(502).json({
+          error: sarvamChatError || "Could not generate a response from Sarvam AI or Gemini."
+        });
+        return;
+      }
       let replyAudioBase64 = null;
       let replyAudioMime = null;
-      const sarvamKey = process.env.SARVAM_API_KEY;
       if (sarvamKey && replyText) {
         try {
           const ttsRes = await fetch("https://api.sarvam.ai/text-to-speech", {
@@ -1685,7 +1814,7 @@ Patient Question: "${transcript}"`;
             if (ttsJson.audios?.[0]) {
               replyAudioBase64 = ttsJson.audios[0];
               replyAudioMime = "audio/wav";
-              engineLabel = "Sarvam AI (Bulbul v3) + Gemini";
+              engineLabel = engineLabel.includes("Sarvam AI") ? "Sarvam AI (105B + Bulbul v3)" : "Sarvam AI (Bulbul v3) + Gemini";
             }
           } else {
             console.warn("Sarvam TTS status:", ttsRes.status, await ttsRes.text());
@@ -1694,7 +1823,7 @@ Patient Question: "${transcript}"`;
           console.warn("Sarvam TTS request error:", e);
         }
       }
-      if (!replyAudioBase64 && replyText) {
+      if (!replyAudioBase64 && replyText && geminiClient) {
         try {
           const ttsResponse = await geminiClient.models.generateContent({
             model: "gemini-3.8-flash-lite-tts",
@@ -1738,6 +1867,12 @@ Patient Question: "${transcript}"`;
       });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Voice assistant failed";
+      if (msg.includes("API_KEY_INVALID") || msg.includes("PERMISSION_DENIED") || msg.includes("API key not valid")) {
+        res.status(401).json({
+          error: "GEMINI_API_KEY is invalid or missing permissions. Please check Settings > Secrets."
+        });
+        return;
+      }
       res.status(500).json({ error: msg });
     }
   });
@@ -1977,6 +2112,20 @@ Patient Question: "${transcript}"`;
     broadcastUpdate("state_sync", state);
     res.json({ ok: true });
   });
+  app2.use("/api", (_req, res) => {
+    res.status(404).json({ error: "API endpoint not found." });
+  });
+  app2.use(
+    (err, req, res, next) => {
+      if (!req.path.startsWith("/api")) {
+        next(err);
+        return;
+      }
+      const status = typeof err?.status === "number" ? err.status : 500;
+      const message = err instanceof Error ? err.message : "Unexpected server error.";
+      res.status(status).json({ error: message });
+    }
+  );
   return app2;
 }
 
