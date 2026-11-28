@@ -359,6 +359,23 @@ export default function App() {
     showToast(`Added ${patient.fullName} to Health Mithra`);
   };
 
+  const handleResetDemo = async () => {
+    try {
+      const res = await fetch('/api/reset-adherence', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ patientId: currentPatient.id }),
+      });
+      if (!res.ok) throw new Error('Failed to reset adherence');
+      const data = await res.json();
+      applySnapshot(data.state);
+      showToast('Demo reset: Adherence set back to 0/3');
+    } catch {
+      showToast('Failed to reset demo adherence');
+    }
+  };
+
+
   return (
     <div className="flex min-h-screen bg-[#f3f6f5] text-slate-900">
       <Sidebar
@@ -423,6 +440,7 @@ export default function App() {
                   onOpenUpload={() => setUploadOpen(true)}
                   recentRxUpdate={recentRxUpdate}
                   onDismissRxUpdate={() => setRecentRxUpdate(null)}
+                  onResetDemo={handleResetDemo}
                 />
               )}
 

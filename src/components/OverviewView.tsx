@@ -55,6 +55,7 @@ interface OverviewViewProps {
     meds: Medication[];
   } | null;
   onDismissRxUpdate?: () => void;
+  onResetDemo?: () => void;
 }
 
 const SLOT_ORDER: DoseSlot[] = ['morning', 'afternoon', 'night'];
@@ -101,6 +102,7 @@ export function OverviewView({
   onOpenUpload,
   recentRxUpdate,
   onDismissRxUpdate,
+  onResetDemo,
 }: OverviewViewProps) {
   const [editingTimes, setEditingTimes] = useState(false);
   const [draftTimes, setDraftTimes] = useState(patient.slotTimes);
@@ -855,6 +857,15 @@ export function OverviewView({
             >
               <span>Parse New Rx</span>
             </button>
+            {onResetDemo && (
+              <button
+                type="button"
+                onClick={onResetDemo}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 whitespace-nowrap"
+              >
+                <span>Reset Demo (0/3)</span>
+              </button>
+            )}
           </div>
         </div>
       </section>
