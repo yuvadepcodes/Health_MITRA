@@ -1,6 +1,5 @@
 import {
   Activity,
-  Cpu,
   FolderHeart,
   Mic,
   Plus,
@@ -32,7 +31,6 @@ const NAV_ITEMS: { id: WorkspaceTab; label: string; icon: typeof Activity }[] = 
   { id: 'overview', label: 'Care Overview', icon: Activity },
   { id: 'vault', label: 'Health Vault', icon: FolderHeart },
   { id: 'voice', label: 'Voice Companion', icon: Mic },
-  { id: 'pillbox', label: 'Smart Pillbox', icon: Cpu },
 ];
 
 const ROLES: { id: RolePerspective; label: string; icon: typeof Users }[] = [

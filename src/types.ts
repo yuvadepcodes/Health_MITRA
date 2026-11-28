@@ -1,6 +1,6 @@
 export type LanguageCode = 'kn' | 'hi' | 'en';
 export type RolePerspective = 'caregiver' | 'doctor' | 'patient';
-export type WorkspaceTab = 'overview' | 'vault' | 'voice' | 'pillbox';
+export type WorkspaceTab = 'overview' | 'vault' | 'voice';
 export type DoseSlot = 'morning' | 'afternoon' | 'night';
 export type MealTiming = 'before_food' | 'after_food' | 'anytime';
 export type DocumentType = 'prescription' | 'lab_report' | 'discharge_summary';
@@ -21,6 +21,10 @@ export interface Patient {
   deviceId: string;
   lastDischargeDate: string;
   slotTimes: Record<DoseSlot, string>;
+  lidState?: 'open' | 'closed' | null;
+  lastSeenAt?: string | null;
+  lastEventSlot?: DoseSlot | null;
+  lastEventType?: 'opened' | 'closed' | 'heartbeat' | null;
 }
 
 export interface FlaggedMarker {
@@ -30,6 +34,16 @@ export interface FlaggedMarker {
   status: 'normal' | 'borderline' | 'high';
   simpleMeaningEn: string;
   simpleMeaningLocal: string;
+}
+
+export interface PrescriptionSlipRow {
+  slNo?: number;
+  drug: string;
+  quantity?: string;
+  morning: string;
+  afternoon: string;
+  evening: string;
+  remarks?: string;
 }
 
 export interface VaultDocument {
@@ -45,6 +59,11 @@ export interface VaultDocument {
   flaggedMarkers: FlaggedMarker[];
   isVerified: boolean;
   previewDataUrl?: string;
+  hospitalName?: string;
+  registrationNo?: string;
+  patientNameOnDoc?: string;
+  patientAgeOnDoc?: string;
+  prescriptionRows?: PrescriptionSlipRow[];
 }
 
 export interface Medication {

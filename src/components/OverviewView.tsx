@@ -6,7 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Coffee,
-  Cpu,
+  FileText,
   FileWarning,
   Loader2,
   Mic,
@@ -14,6 +14,7 @@ import {
   Printer,
   SlidersHorizontal,
   Sun,
+  Upload,
   Volume2,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -98,6 +99,8 @@ export function OverviewView({
 
   const activeMeds = medications.filter((m) => m.patientId === patient.id && m.isActive);
   const patientDocs = documents.filter((d) => d.patientId === patient.id);
+  const latestPrescriptionDoc =
+    patientDocs.find((d) => d.docType === 'prescription') ?? patientDocs[0] ?? null;
   const unverifiedDocs = patientDocs.filter((d) => !d.isVerified);
   const openAlerts = alerts.filter((a) => a.patientId === patient.id && !a.isRead);
 
@@ -374,7 +377,7 @@ export function OverviewView({
             <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
               {avg7Day}%
             </p>
-            <p className="mt-1 text-xs text-emerald-700">Verified compartment opens</p>
+            <p className="mt-1 text-xs text-emerald-700">Confirmed daily doses</p>
           </div>
           <div className="p-5">
             <p className="text-xs font-medium text-slate-500">Active Regimen</p>
@@ -388,7 +391,7 @@ export function OverviewView({
             <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
               {flaggedCount}
             </p>
-            <p className="mt-1 text-xs text-amber-700">Above reference limit</p>
+            <p className="mt-1 text-xs text-amber-700">Above/below reference</p>
           </div>
           <div className="p-5">
             <p className="text-xs font-medium text-slate-500">Health Vault Records</p>
@@ -409,14 +412,14 @@ export function OverviewView({
                 </h3>
                 <p className="text-xs text-slate-500">
                   {hoveredPt
-                    ? `${hoveredPt.month}: HbA1c ${hoveredPt.hba1c}% · BP ${hoveredPt.systolicBp} mmHg · LDL ${hoveredPt.ldl} mg/dL`
-                    : 'Hover data points to inspect monthly HbA1c, BP, and LDL'}
+                    ? `${hoveredPt.month}: Hb ${hoveredPt.hba1c} g/dL · BP ${hoveredPt.systolicBp} mmHg`
+                    : 'Hover data points to inspect monthly Hemoglobin & BP'}
                 </p>
               </div>
               <div className="flex items-center gap-4 text-xs text-slate-600">
                 <span className="flex items-center gap-1.5">
                   <span className="inline-block h-2 w-4 rounded-xs bg-teal-700" />
-                  HbA1c (%)
+                  Hemoglobin (g/dL)
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span className="inline-block h-2 w-4 rounded-xs bg-slate-400" />
@@ -553,7 +556,7 @@ export function OverviewView({
               7-Day Medication Adherence
             </h3>
             <p className="text-xs text-slate-500">
-              Daily verified compartment openings ({patient.deviceId})
+              Daily confirmed medication completions
             </p>
 
             <div className="mt-6 grid h-40 grid-cols-7 items-end gap-2.5 pt-4">
@@ -592,7 +595,7 @@ export function OverviewView({
                 Active Medication Regimen
               </h3>
               <p className="text-xs text-slate-500">
-                Verified clinical schedule synced to {patient.deviceId}
+                Verified clinical prescription schedule
               </p>
             </div>
             <button
@@ -666,10 +669,11 @@ export function OverviewView({
               <FileWarning className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
               <div>
                 <p className="text-sm font-semibold text-slate-900">
-                  {unverifiedDocs.length} extracted record awaiting caregiver confirmation
+                  {unverifiedDocs.length} extracted prescription awaiting caregiver confirmation
                 </p>
                 <p className="text-xs text-slate-600">
-                  Confirm extracted dosages before syncing schedules to {patient.deviceId}.
+                  Review extracted dosages and times before updating {patient.fullName}’s live
+                  schedule.
                 </p>
               </div>
             </div>
@@ -781,10 +785,10 @@ export function OverviewView({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4">
             <div>
               <h2 className="font-display text-base font-semibold text-slate-900">
-                Today's Closed-Loop Schedule
+                Today's Care Schedule
               </h2>
               <p className="text-xs text-slate-500">
-                Live compartment status <span aria-hidden="true">·</span>{' '}
+                Active daily medication slots <span aria-hidden="true">·</span>{' '}
                 <span className="font-mono tabular-nums">{today}</span>
               </p>
             </div>
@@ -851,7 +855,7 @@ export function OverviewView({
                     <div className="flex items-center gap-2.5">
                       <SlotIcon className="h-4 w-4 text-teal-700" />
                       <h3 className="font-display text-sm font-semibold text-slate-900">
-                        {SLOT_LABELS[slot]} Compartment
+                        {SLOT_LABELS[slot]} Dose
                       </h3>
                       <span className="font-mono text-xs text-slate-500 tabular-nums">
                         {patient.slotTimes[slot]}
@@ -975,35 +979,73 @@ export function OverviewView({
           </section>
 
           <section className="surface-card overflow-hidden rounded-2xl">
-            <div className="aspect-[16/10] w-full overflow-hidden bg-slate-100">
-              <img
-                src="/src/assets/images/smart_pillbox_hardware_1795849523470.jpg"
-                alt="Health Mithra 3-compartment smart IoT pillbox"
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.02]"
-              />
-            </div>
-            <div className="p-5">
-              <div className="flex items-baseline justify-between gap-2">
-                <h3 className="font-display text-sm font-semibold text-slate-900">
-                  Smart Pillbox Unit
-                </h3>
-                <span className="font-mono text-xs text-slate-500 tabular-nums">
-                  {patient.deviceId}
-                </span>
+            {latestPrescriptionDoc?.previewDataUrl ? (
+              <>
+                <div className="aspect-[16/10] w-full overflow-hidden border-b border-slate-200 bg-slate-50">
+                  <img
+                    src={latestPrescriptionDoc.previewDataUrl}
+                    alt={latestPrescriptionDoc.title}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover object-top transition-transform duration-300 hover:scale-[1.02]"
+                  />
+                </div>
+                <div className="p-5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="font-display text-sm font-semibold text-slate-900">
+                      {latestPrescriptionDoc.title}
+                    </h3>
+                    <span className="font-mono text-xs text-slate-500 tabular-nums">
+                      {latestPrescriptionDoc.recordedDate}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                    {latestPrescriptionDoc.doctorOrLab}
+                    {latestPrescriptionDoc.registrationNo
+                      ? ` · ID ${latestPrescriptionDoc.registrationNo}`
+                      : ''}
+                  </p>
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onOpenVaultDoc(latestPrescriptionDoc.id)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      <span>Inspect Clinic Slip</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenUpload}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>Upload New Rx</span>
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="p-5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="font-display text-sm font-semibold text-slate-900">
+                    Clinic Prescription Upload
+                  </h3>
+                  <span className="font-mono text-xs text-slate-500">Demo Ready</span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  Upload a real handwritten or printed clinic prescription photo to automatically
+                  digitize medicines, timings, and doctor details for {patient.fullName}.
+                </p>
+                <button
+                  type="button"
+                  onClick={onOpenUpload}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>Upload Real Prescription</span>
+                </button>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                Ready for hardware pairing whenever you connect your ESP32 reed-switch box.
-              </p>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('pillbox')}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap"
-              >
-                <Cpu className="h-3.5 w-3.5" />
-                <span>Open Pillbox Console</span>
-              </button>
-            </div>
+            )}
           </section>
         </div>
       </div>

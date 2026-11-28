@@ -5,7 +5,6 @@ import { AddPatientModal } from './components/AddPatientModal';
 import { HealthVaultView } from './components/HealthVaultView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { OverviewView } from './components/OverviewView';
-import { PillboxHardwareView } from './components/PillboxHardwareView';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { UploadModal } from './components/UploadModal';
@@ -80,7 +79,7 @@ export default function App() {
           })
           .catch(() => {});
       }
-    }, 5000);
+    }, 4000);
 
     return () => {
       evtSource.close();
@@ -157,24 +156,14 @@ export default function App() {
     showToast('Alert dismissed');
   };
 
-  const handleSimulateLidOpen = async (slot: DoseSlot) => {
+  const handleMarkDoseTaken = async (slot: DoseSlot) => {
     await fetch(`/api/device/${currentPatient.deviceId}/event`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slot, source: 'esp32_reed' }),
+      body: JSON.stringify({ slot, source: 'caregiver_manual' }),
     });
     await fetchState();
     showToast(`${slot.charAt(0).toUpperCase() + slot.slice(1)} dose marked as taken`);
-  };
-
-  const handleSimulateMissed = async (slot: DoseSlot) => {
-    await fetch(`/api/device/${currentPatient.deviceId}/simulate-missed`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slot }),
-    });
-    await fetchState();
-    showToast(`Missed-dose alert triggered for ${slot}`);
   };
 
   const handleUpdateSlotTimes = async (times: Record<DoseSlot, string>) => {
@@ -184,24 +173,28 @@ export default function App() {
       body: JSON.stringify(times),
     });
     await fetchState();
-    showToast('Reminder schedule updated and synced');
+    showToast('Reminder schedule updated');
   };
 
-  const handleVerifyDocument = async (docId: string, editedMeds: Medication[]) => {
+  const handleVerifyDocument = async (
+    docId: string,
+    editedMeds: Medication[],
+    replaceExisting: boolean
+  ) => {
     await fetch(`/api/records/${docId}/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ medications: editedMeds }),
+      body: JSON.stringify({ medications: editedMeds, replaceExisting }),
     });
     await fetchState();
-    showToast('Medication schedule verified and synced');
+    showToast('Prescription confirmed and care schedule updated');
   };
 
   const handleParsedSuccess = async (doc: VaultDocument) => {
     await fetchState();
     setSelectedDocId(doc.id);
     setActiveTab('vault');
-    showToast('Document parsed and saved to Health Vault');
+    showToast('Prescription extracted — review and confirm below');
   };
 
   const handlePatientCreated = async (patient: Patient) => {
@@ -266,7 +259,7 @@ export default function App() {
                   weeklyAdherence={state.weeklyAdherence[currentPatient.id] ?? []}
                   onNavigateTab={setActiveTab}
                   onAcknowledgeAlert={handleAcknowledgeAlert}
-                  onSimulateLidOpen={handleSimulateLidOpen}
+                  onSimulateLidOpen={handleMarkDoseTaken}
                   onUpdateSlotTimes={handleUpdateSlotTimes}
                   onOpenVaultDoc={(docId) => {
                     setSelectedDocId(docId);
@@ -293,16 +286,6 @@ export default function App() {
                   patient={currentPatient}
                   medications={state.medications}
                   documents={state.documents}
-                />
-              )}
-
-              {activeTab === 'pillbox' && (
-                <PillboxHardwareView
-                  patient={currentPatient}
-                  medications={state.medications}
-                  adherenceLogs={state.adherenceLogs}
-                  onSimulateLidOpen={handleSimulateLidOpen}
-                  onSimulateMissed={handleSimulateMissed}
                 />
               )}
             </motion.div>

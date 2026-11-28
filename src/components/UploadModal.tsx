@@ -1,8 +1,12 @@
 import { useState, type ChangeEvent } from 'react';
-import { FileUp, Loader2, Sparkles, X } from 'lucide-react';
+import { FileUp, Image as ImageIcon, Loader2, Sparkles, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { DocumentType, LanguageCode, Patient, VaultDocument } from '../types';
-import { LANG_FULL_NAMES, renderSampleClinicalDocument } from '../utils/localization';
+import {
+  fetchSpandanaRealPrescriptionDemo,
+  LANG_FULL_NAMES,
+  renderSampleClinicalDocument,
+} from '../utils/localization';
 
 interface UploadModalProps {
   open: boolean;
@@ -18,6 +22,7 @@ export function UploadModal({ open, patient, onClose, onParsedSuccess }: UploadM
   const [base64Data, setBase64Data] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
   const [parsing, setParsing] = useState(false);
+  const [loadingDemo, setLoadingDemo] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -43,10 +48,27 @@ export function UploadModal({ open, patient, onClose, onParsedSuccess }: UploadM
     reader.readAsDataURL(file);
   };
 
-  const handleLoadSample = (kind: 'prescription' | 'lab_report') => {
+  const handleLoadRealDemoRx = async () => {
     setErrorMsg('');
-    setDocType(kind);
-    const sample = renderSampleClinicalDocument(kind);
+    setDocType('prescription');
+    setLoadingDemo(true);
+    try {
+      const sample = await fetchSpandanaRealPrescriptionDemo();
+      setFileName(sample.fileName);
+      setMimeType(sample.mimeType);
+      setBase64Data(sample.base64Data);
+      setPreviewUrl(sample.previewDataUrl);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not load prescription photo.');
+    } finally {
+      setLoadingDemo(false);
+    }
+  };
+
+  const handleLoadSampleLab = () => {
+    setErrorMsg('');
+    setDocType('lab_report');
+    const sample = renderSampleClinicalDocument('lab_report');
     setFileName(sample.fileName);
     setMimeType(sample.mimeType);
     setBase64Data(sample.base64Data);
@@ -55,7 +77,7 @@ export function UploadModal({ open, patient, onClose, onParsedSuccess }: UploadM
 
   const handleSubmit = async () => {
     if (!base64Data || !mimeType) {
-      setErrorMsg('Please choose a medical file or load a sample document first.');
+      setErrorMsg('Please choose a prescription photo or load the demo prescription first.');
       return;
     }
     setParsing(true);
@@ -110,16 +132,16 @@ export function UploadModal({ open, patient, onClose, onParsedSuccess }: UploadM
             role="dialog"
             aria-modal="true"
             aria-labelledby="upload-modal-title"
-            className="relative z-10 w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+            className="relative z-10 max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
           >
             <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
               <div>
                 <h2 id="upload-modal-title" className="font-display text-lg font-bold text-slate-900">
-                  Upload to Health Vault
+                  Upload Real Prescription or Lab Record
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Extracts schedules and translates clinical notes into{' '}
-                  {LANG_FULL_NAMES[patient.preferredLanguage]} for {patient.fullName}.
+                  Reads clinic prescriptions, updates {patient.fullName}’s schedule, and translates
+                  notes into {LANG_FULL_NAMES[patient.preferredLanguage]}.
                 </p>
               </div>
               <button
@@ -140,7 +162,7 @@ export function UploadModal({ open, patient, onClose, onParsedSuccess }: UploadM
                     [
                       ['prescription', 'Prescription'],
                       ['lab_report', 'Lab Report'],
-                      ['discharge_summary', 'Discharge Note'],
+                      ['discharge_summary', 'Consultation Note'],
                     ] as const
                   ).map(([value, label]) => (
                     <button
@@ -159,22 +181,30 @@ export function UploadModal({ open, patient, onClose, onParsedSuccess }: UploadM
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
-                <span className="text-xs text-slate-600">Try instant live extraction:</span>
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200/80 bg-teal-50/50 px-3.5 py-2.5">
+                <span className="text-xs font-medium text-slate-700">
+                  Demo preset or upload your photo below:
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => handleLoadSample('prescription')}
-                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-teal-700 hover:text-teal-800 whitespace-nowrap"
+                    disabled={loadingDemo}
+                    onClick={handleLoadRealDemoRx}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-teal-700/25 bg-white px-2.5 py-1 text-xs font-semibold text-teal-800 transition-colors hover:border-teal-700 hover:bg-teal-50 whitespace-nowrap"
                   >
-                    Sample Prescription
+                    {loadingDemo ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <ImageIcon className="h-3 w-3" />
+                    )}
+                    <span>Load Spandana Clinic Rx</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleLoadSample('lab_report')}
+                    onClick={handleLoadSampleLab}
                     className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-teal-700 hover:text-teal-800 whitespace-nowrap"
                   >
-                    Sample Lab Report
+                    Sample CBC Lab
                   </button>
                 </div>
               </div>
@@ -182,7 +212,7 @@ export function UploadModal({ open, patient, onClose, onParsedSuccess }: UploadM
               <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-6 py-6 text-center transition-colors hover:border-teal-700 hover:bg-teal-50/30">
                 <FileUp className="h-7 w-7 text-teal-700/70" />
                 <span className="mt-2 text-sm font-semibold text-slate-900">
-                  {fileName ? fileName : 'Choose a prescription photo or lab PDF'}
+                  {fileName ? fileName : 'Upload a real prescription photo or lab PDF'}
                 </span>
                 <span className="mt-1 text-xs text-slate-500">PNG, JPEG, WEBP, or PDF up to 10 MB</span>
                 <input
@@ -199,7 +229,7 @@ export function UploadModal({ open, patient, onClose, onParsedSuccess }: UploadM
                     src={previewUrl}
                     alt="Selected clinical document preview"
                     referrerPolicy="no-referrer"
-                    className="max-h-48 w-full object-contain"
+                    className="max-h-56 w-full object-contain"
                   />
                 </div>
               )}
@@ -229,12 +259,12 @@ export function UploadModal({ open, patient, onClose, onParsedSuccess }: UploadM
                 {parsing ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Analyzing & Uploading...</span>
+                    <span>Reading Prescription...</span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4" />
-                    <span>Extract & Translate</span>
+                    <span>Extract & Update Care Plan</span>
                   </>
                 )}
               </motion.button>

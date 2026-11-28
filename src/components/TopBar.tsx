@@ -17,7 +17,6 @@ const TAB_TITLES: Record<WorkspaceTab, string> = {
   overview: 'Care Overview',
   vault: 'Health Vault',
   voice: 'Voice Companion',
-  pillbox: 'Smart Pillbox',
 };
 
 const ROLE_LABELS: Record<RolePerspective, string> = {

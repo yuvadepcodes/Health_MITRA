@@ -103,44 +103,69 @@ export const VOICE_SAMPLE_PROMPTS: Record<
 > = {
   kn: [
     {
-      text: 'ಬೆಳಗಿನ ಟೆಲ್ಮಿಸಾರ್ಟನ್ ಮಾತ್ರೆಯನ್ನು ಊಟಕ್ಕೆ ಮುಂಚೆ ತೆಗೆದುಕೊಳ್ಳಬೇಕಾ?',
-      translation: 'Should I take the morning Telmisartan tablet before food?',
+      text: 'ಬೆಳಗ್ಗೆ ಮತ್ತು ರಾತ್ರಿ ತೆಗೆದುಕೊಳ್ಳಬೇಕಾದ ಮಾತ್ರೆಗಳು ಯಾವುವು?',
+      translation: 'Which tablets should I take in the morning and at night?',
     },
     {
-      text: 'ನನ್ನ ಇತ್ತೀಚಿನ HbA1c ಮತ್ತು ಕೊಲೆಸ್ಟ್ರಾಲ್ ವರದಿ ಏನು ಹೇಳುತ್ತದೆ?',
-      translation: 'What do my latest HbA1c and cholesterol reports show?',
+      text: 'ಇಂದು ಮಧ್ಯಾಹ್ನ ನಾನು ಯಾವ ಮಾತ್ರೆಯನ್ನು ಊಟದ ನಂತರ ತೆಗೆದುಕೊಳ್ಳಬೇಕು?',
+      translation: 'Which tablet should I take this afternoon after food?',
     },
     {
-      text: 'ಇಂದು ಮಧ್ಯಾಹ್ನ ನಾನು ಯಾವ ಮಾತ್ರೆ ತೆಗೆದುಕೊಳ್ಳಬೇಕು?',
-      translation: 'Which tablet should I take this afternoon?',
+      text: 'ನನ್ನ ಇತ್ತೀಚಿನ ಪ್ರಿಸ್ಕ್ರಿಪ್ಷನ್ ಮತ್ತು ವರದಿಯ ಸಾರಾಂಶ ಏನು?',
+      translation: 'What does my latest prescription and lab report say?',
     },
   ],
   hi: [
     {
-      text: 'क्या मुझे सुबह की गोली खाने से पहले लेनी है?',
-      translation: 'Should I take my morning tablet before meals?',
+      text: 'सुबह और रात को मुझे कौन-सी दवाई लेनी है?',
+      translation: 'Which medicines do I need to take in the morning and at night?',
     },
     {
-      text: 'मेरी ताज़ा किडनी और शुगर रिपोर्ट में क्या आया है?',
-      translation: 'What did my recent kidney and sugar report show?',
+      text: 'दोपहर के भोजन के बाद मुझे कौन-सी गोली लेनी है?',
+      translation: 'Which tablet should I take after lunch this afternoon?',
     },
     {
-      text: 'आज रात को मुझे कौन-सी दवाई लेनी है?',
-      translation: 'Which medicine do I need to take tonight?',
+      text: 'मेरी ताज़ा रिपोर्ट और डॉक्टर की पर्ची क्या कहती है?',
+      translation: 'What do my latest lab report and prescription say?',
     },
   ],
   en: [
     {
-      text: 'Should I take my morning blood pressure tablet before or after breakfast?',
+      text: 'Which tablets should I take in the morning and evening?',
     },
     {
-      text: 'What did my recent HbA1c and cholesterol lab report show?',
+      text: 'What is scheduled for my afternoon dose today?',
     },
     {
-      text: 'Which tablet goes in the afternoon compartment today?',
+      text: 'Explain my latest prescription and lab report in simple words.',
     },
   ],
 };
+
+export async function fetchSpandanaRealPrescriptionDemo(): Promise<{
+  base64Data: string;
+  mimeType: string;
+  fileName: string;
+  previewDataUrl: string;
+}> {
+  const res = await fetch('/assets/aistudio/image_11986b61.png');
+  if (!res.ok) {
+    throw new Error('Could not load demo prescription photo.');
+  }
+  const blob = await res.blob();
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to read demo prescription photo.'));
+    reader.readAsDataURL(blob);
+  });
+  return {
+    base64Data: dataUrl.split(',')[1] || '',
+    mimeType: blob.type || 'image/png',
+    fileName: 'spandana_shripad_hegde_rx.png',
+    previewDataUrl: dataUrl,
+  };
+}
 
 export function renderSampleClinicalDocument(kind: 'prescription' | 'lab_report'): {
   base64Data: string;
@@ -160,9 +185,11 @@ export function renderSampleClinicalDocument(kind: 'prescription' | 'lab_report'
   ctx.fillRect(0, 0, canvas.width, 16);
 
   ctx.fillStyle = '#0f172a';
-  ctx.font = 'bold 28px Georgia, serif';
+  ctx.font = 'bold 26px Georgia, serif';
   ctx.fillText(
-    kind === 'prescription' ? 'ST. MARY HEART & DIABETES CLINIC' : 'METROPOLIS CLINICAL DIAGNOSTICS',
+    kind === 'prescription'
+      ? 'SHRIPAD HEGDE KADAVE INSTITUTE OF MEDICAL SCIENCES'
+      : 'TSS DIAGNOSTICS & PATHOLOGY LAB, SIRSI',
     52,
     82
   );
@@ -171,8 +198,8 @@ export function renderSampleClinicalDocument(kind: 'prescription' | 'lab_report'
   ctx.font = '18px sans-serif';
   ctx.fillText(
     kind === 'prescription'
-      ? 'Dr. Priya Sharma, MD (Cardiology) · Reg No: KMC-48219 · Indiranagar, Bengaluru'
-      : 'NABL Accredited Laboratory · Report ID: MET-2026-99412 · Indiranagar, Bengaluru',
+      ? 'Dr. Sharada M., MBBS, DGO, MRCOG · KMC Regn No: 77402 · Sirsi, Uttara Kannada'
+      : 'Shripad Hegde Kadave Institute Lab · Reg ID: P20261111031 · Sirsi, Karnataka',
     52,
     114
   );
@@ -186,7 +213,7 @@ export function renderSampleClinicalDocument(kind: 'prescription' | 'lab_report'
 
   ctx.fillStyle = '#1e293b';
   ctx.font = 'bold 19px sans-serif';
-  ctx.fillText('Patient: Lakshmi Devi (68F)     Date: 28 Nov 2026     OPD No: 2026/8841', 52, 182);
+  ctx.fillText('Patient: SPANDANA N (19Y/F)     Date: 11/11/26     ID: P20261111031', 52, 182);
 
   if (kind === 'prescription') {
     ctx.fillStyle = '#0f766e';
@@ -194,14 +221,13 @@ export function renderSampleClinicalDocument(kind: 'prescription' | 'lab_report'
     ctx.fillText('Rx', 52, 250);
 
     const rows = [
-      ['1. Tab. Telmisartan 40 mg', '1 - 0 - 0', 'Morning before breakfast · 30 days', 'For BP control'],
-      ['2. Tab. Metformin SR 500 mg', '1 - 0 - 1', 'Morning & Night after food · 30 days', 'For blood sugar'],
-      ['3. Tab. Clopidogrel 75 mg', '0 - 1 - 0', 'Afternoon after lunch · 30 days', 'Cardiac antiplatelet'],
-      ['4. Tab. Rosuvastatin 10 mg', '0 - 0 - 1', 'Night after dinner · 30 days', 'Lipid lowering'],
+      ['1. T. Tranexa-MF (10)', '1 - 0 - 1', 'Morning & Evening after food'],
+      ['2. T. Orofer-XT (30)', '0 - 0 - 1', 'Evening / Night after dinner'],
+      ['3. T. Berocin-C (30)', '0 - 1 - 0', 'Afternoon after lunch'],
     ];
 
     let y = 310;
-    for (const [drug, freq, note, purpose] of rows) {
+    for (const [drug, freq, note] of rows) {
       ctx.fillStyle = '#0f172a';
       ctx.font = 'bold 24px monospace';
       ctx.fillText(drug, 56, y);
@@ -210,7 +236,7 @@ export function renderSampleClinicalDocument(kind: 'prescription' | 'lab_report'
 
       ctx.fillStyle = '#334155';
       ctx.font = '19px sans-serif';
-      ctx.fillText(`${note}  (${purpose})`, 82, y + 34);
+      ctx.fillText(note, 82, y + 34);
 
       ctx.strokeStyle = '#e2e8f0';
       ctx.lineWidth = 1;
@@ -218,18 +244,18 @@ export function renderSampleClinicalDocument(kind: 'prescription' | 'lab_report'
       ctx.moveTo(56, y + 58);
       ctx.lineTo(844, y + 58);
       ctx.stroke();
-      y += 112;
+      y += 118;
     }
 
     ctx.fillStyle = '#334155';
     ctx.font = '19px sans-serif';
-    ctx.fillText('Advice: Low salt diet, brisk 20-min walk daily. Follow up after 4 weeks.', 56, 810);
+    ctx.fillText('Follow up as per prescription. Bring this slip during next visit.', 56, 780);
     ctx.font = 'italic 24px Georgia, serif';
-    ctx.fillText('Dr. Priya Sharma', 620, 960);
+    ctx.fillText('Dr. Sharada M.', 620, 920);
   } else {
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 22px sans-serif';
-    ctx.fillText('BIOCHEMISTRY & GLYCEMIC PROFILE', 52, 240);
+    ctx.fillText('HEMATOLOGY & HEMOGLOBIN PROFILE', 52, 240);
 
     const headers = ['Test Name', 'Observed Value', 'Biological Ref. Interval'];
     ctx.fillStyle = '#f1f5f9';
@@ -241,12 +267,11 @@ export function renderSampleClinicalDocument(kind: 'prescription' | 'lab_report'
     ctx.fillText(headers[2], 620, 296);
 
     const labs = [
-      ['HbA1c (Glycated Hemoglobin)', '7.4 %  (High)', '4.0 - 5.6 %'],
-      ['Fasting Plasma Glucose', '136 mg/dL (High)', '70 - 100 mg/dL'],
-      ['LDL Cholesterol (Direct)', '132 mg/dL (High)', '< 100 mg/dL'],
-      ['HDL Cholesterol', '46 mg/dL (Normal)', '> 40 mg/dL'],
-      ['Serum Creatinine', '0.94 mg/dL (Normal)', '0.60 - 1.10 mg/dL'],
-      ['Potassium (Serum)', '4.3 mEq/L (Normal)', '3.5 - 5.1 mEq/L'],
+      ['Hemoglobin (Hb)', '10.1 g/dL (Borderline)', '12.0 - 15.5 g/dL'],
+      ['Serum Ferritin', '14.0 ng/mL (Borderline)', '15.0 - 150.0 ng/mL'],
+      ['MCV (Mean Corpuscular Vol)', '78.4 fL (Borderline)', '80.0 - 100.0 fL'],
+      ['Platelet Count', '2.45 Lakh/cumm (Normal)', '1.50 - 4.10 Lakh/cumm'],
+      ['WBC Total Count', '7,200 /cumm (Normal)', '4,000 - 11,000 /cumm'],
     ];
 
     let y = 354;
@@ -255,7 +280,7 @@ export function renderSampleClinicalDocument(kind: 'prescription' | 'lab_report'
       ctx.font = '19px sans-serif';
       ctx.fillText(test, 68, y);
 
-      ctx.fillStyle = val.includes('High') ? '#b91c1c' : '#0f172a';
+      ctx.fillStyle = val.includes('Borderline') || val.includes('High') ? '#b45309' : '#0f172a';
       ctx.font = 'bold 19px monospace';
       ctx.fillText(val, 420, y);
 
@@ -273,7 +298,7 @@ export function renderSampleClinicalDocument(kind: 'prescription' | 'lab_report'
 
     ctx.fillStyle = '#475569';
     ctx.font = '17px sans-serif';
-    ctx.fillText('Reviewed by: Dr. S. Venkatesh, MD Pathology', 52, 860);
+    ctx.fillText('Reviewed by: Dr. Sharada M., MBBS, DGO, MRCOG · Sirsi', 52, 860);
   }
 
   const previewDataUrl = canvas.toDataURL('image/png');
@@ -281,7 +306,7 @@ export function renderSampleClinicalDocument(kind: 'prescription' | 'lab_report'
   return {
     base64Data,
     mimeType: 'image/png',
-    fileName: kind === 'prescription' ? 'sample_rx_lakshmi.png' : 'sample_lab_panel.png',
+    fileName: kind === 'prescription' ? 'spandana_rx_sample.png' : 'spandana_cbc_lab_report.png',
     previewDataUrl,
   };
 }

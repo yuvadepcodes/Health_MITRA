@@ -28,14 +28,18 @@ interface HealthVaultViewProps {
   medications: Medication[];
   selectedDocId: string | null;
   onSelectDoc: (id: string) => void;
-  onVerifyDocument: (docId: string, editedMeds: Medication[]) => Promise<void>;
+  onVerifyDocument: (
+    docId: string,
+    editedMeds: Medication[],
+    replaceExisting: boolean
+  ) => Promise<void>;
   onOpenUpload: () => void;
 }
 
 const DOC_TYPE_LABELS: Record<DocumentType, string> = {
   prescription: 'Prescription',
   lab_report: 'Lab Report',
-  discharge_summary: 'Discharge Summary',
+  discharge_summary: 'Consultation Note',
 };
 
 export function HealthVaultView({
@@ -51,6 +55,7 @@ export function HealthVaultView({
   const [typeFilter, setTypeFilter] = useState<'all' | DocumentType>('all');
   const [summaryLang, setSummaryLang] = useState<'local' | 'en'>('local');
   const [editableMeds, setEditableMeds] = useState<Medication[]>([]);
+  const [replaceExisting, setReplaceExisting] = useState(true);
   const [savingVerify, setSavingVerify] = useState(false);
 
   const [ttsLoading, setTtsLoading] = useState(false);
@@ -65,7 +70,8 @@ export function HealthVaultView({
       !q ||
       d.title.toLowerCase().includes(q) ||
       d.doctorOrLab.toLowerCase().includes(q) ||
-      d.summaryEn.toLowerCase().includes(q);
+      d.summaryEn.toLowerCase().includes(q) ||
+      (d.hospitalName ?? '').toLowerCase().includes(q);
     return matchesType && matchesQuery;
   });
 
@@ -81,6 +87,7 @@ export function HealthVaultView({
       setEditableMeds(
         medications.filter((m) => m.documentId === activeDoc.id).map((m) => ({ ...m }))
       );
+      setReplaceExisting(activeDoc.docType === 'prescription');
     } else {
       setEditableMeds([]);
     }
@@ -111,7 +118,8 @@ export function HealthVaultView({
     try {
       await onVerifyDocument(
         activeDoc.id,
-        editableMeds.filter((m) => m.name.trim().length > 0)
+        editableMeds.filter((m) => m.name.trim().length > 0),
+        replaceExisting
       );
     } finally {
       setSavingVerify(false);
@@ -178,7 +186,7 @@ export function HealthVaultView({
               ['all', 'All Records'],
               ['prescription', 'Prescriptions'],
               ['lab_report', 'Lab Reports'],
-              ['discharge_summary', 'Discharge'],
+              ['discharge_summary', 'Consultations'],
             ] as const
           ).map(([key, label]) => {
             const active = typeFilter === key;
@@ -213,7 +221,7 @@ export function HealthVaultView({
             No matching medical records
           </h3>
           <p className="mt-1 text-sm text-slate-500">
-            Upload a prescription or lab report to translate jargon and sync pillbox schedules.
+            Upload a clinic prescription or lab report to translate notes and update daily schedules.
           </p>
           <button
             type="button"
@@ -221,7 +229,7 @@ export function HealthVaultView({
             className="mt-5 inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800"
           >
             <Plus className="h-4 w-4" />
-            <span>Upload First Record</span>
+            <span>Upload Prescription</span>
           </button>
         </div>
       ) : (
@@ -283,12 +291,16 @@ export function HealthVaultView({
               >
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
                   <div>
-                    <div className="flex items-center gap-2 text-xs text-slate-500">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                       <span>{DOC_TYPE_LABELS[activeDoc.docType]}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">{activeDoc.recordedDate}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono">{activeDoc.fileName}</span>
+                      {activeDoc.registrationNo && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono">ID {activeDoc.registrationNo}</span>
+                        </>
+                      )}
                     </div>
                     <h2 className="mt-1.5 font-display text-xl font-bold text-slate-900">
                       {activeDoc.title}
@@ -299,15 +311,99 @@ export function HealthVaultView({
                   {activeDoc.isVerified ? (
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
                       <ShieldCheck className="h-4 w-4" />
-                      <span>Verified & Synced</span>
+                      <span>Active Care Schedule</span>
                     </div>
                   ) : (
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-700">
                       <AlertCircle className="h-4 w-4" />
-                      <span>Awaiting Verification</span>
+                      <span>Awaiting Confirmation</span>
                     </div>
                   )}
                 </div>
+
+                {/* Authentic Clinic Prescription Slip Replica when prescription rows exist */}
+                {activeDoc.prescriptionRows && activeDoc.prescriptionRows.length > 0 && (
+                  <div className="overflow-hidden rounded-xl border border-slate-300 bg-[#fcfcf9]">
+                    <div className="border-b border-slate-300 bg-sky-50/70 px-4 py-3">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <div>
+                          <p className="font-display text-sm font-bold tracking-tight text-sky-900 uppercase">
+                            {activeDoc.hospitalName || patient.attendingHospital}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-700">
+                            Patient:{' '}
+                            <span className="font-semibold">
+                              {activeDoc.patientNameOnDoc || patient.fullName}
+                            </span>{' '}
+                            <span aria-hidden="true">·</span> Age:{' '}
+                            <span className="font-mono">
+                              {activeDoc.patientAgeOnDoc || `${patient.age}Y`}
+                            </span>
+                          </p>
+                        </div>
+                        <div className="text-right font-mono text-[11px] text-slate-600 tabular-nums">
+                          {activeDoc.registrationNo && <div>ID: {activeDoc.registrationNo}</div>}
+                          <div>Date: {activeDoc.recordedDate}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-300 bg-slate-100/70 text-[11px] font-semibold text-slate-700">
+                            <th className="w-12 border-r border-slate-200 px-3 py-2 text-center">
+                              SL
+                            </th>
+                            <th className="border-r border-slate-200 px-3 py-2">Drug</th>
+                            <th className="w-20 border-r border-slate-200 px-2 py-2 text-center">
+                              Morning
+                            </th>
+                            <th className="w-20 border-r border-slate-200 px-2 py-2 text-center">
+                              Afternoon
+                            </th>
+                            <th className="w-20 border-r border-slate-200 px-2 py-2 text-center">
+                              Evening
+                            </th>
+                            <th className="px-3 py-2">Remarks</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {activeDoc.prescriptionRows.map((row, idx) => (
+                            <tr key={idx}>
+                              <td className="border-r border-slate-200 px-3 py-2.5 text-center font-mono text-slate-500 tabular-nums">
+                                {row.slNo ?? idx + 1}
+                              </td>
+                              <td className="border-r border-slate-200 px-3 py-2.5 font-medium text-slate-900">
+                                <span>{row.drug}</span>
+                                {row.quantity && (
+                                  <span className="ml-2 font-mono text-[11px] text-slate-500">
+                                    ({row.quantity})
+                                  </span>
+                                )}
+                              </td>
+                              <td className="border-r border-slate-200 px-2 py-2.5 text-center font-mono font-semibold text-slate-900 tabular-nums">
+                                {row.morning}
+                              </td>
+                              <td className="border-r border-slate-200 px-2 py-2.5 text-center font-mono font-semibold text-slate-900 tabular-nums">
+                                {row.afternoon}
+                              </td>
+                              <td className="border-r border-slate-200 px-2 py-2.5 text-center font-mono font-semibold text-slate-900 tabular-nums">
+                                {row.evening}
+                              </td>
+                              <td className="px-3 py-2.5 text-slate-600">{row.remarks || '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/70 px-4 py-2 text-[11px] text-slate-600">
+                      <span>Digitized Clinic Prescription Slip</span>
+                      <span className="font-semibold text-slate-800">{activeDoc.doctorOrLab}</span>
+                    </div>
+                  </div>
+                )}
 
                 {/* Bilingual Plain-Language Summary + Read Aloud */}
                 <div>
@@ -430,11 +526,11 @@ export function HealthVaultView({
                       <div>
                         <h3 className="font-display text-sm font-semibold text-slate-900">
                           {activeDoc.isVerified
-                            ? 'Synced Medication Schedule'
-                            : 'Confirm Extracted Medications Before Syncing'}
+                            ? 'Confirmed Daily Medication Schedule'
+                            : 'Confirm Extracted Medications Before Updating Schedule'}
                         </h3>
                         <p className="text-xs text-slate-500">
-                          Verify dosage and compartment slots for {patient.deviceId}.
+                          Review extracted dosages and daily meal slots for {patient.fullName}.
                         </p>
                       </div>
                       {!activeDoc.isVerified && (
@@ -542,7 +638,17 @@ export function HealthVaultView({
                     </div>
 
                     {!activeDoc.isVerified && (
-                      <div className="mt-4 flex justify-end">
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                        <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+                          <input
+                            type="checkbox"
+                            checked={replaceExisting}
+                            onChange={(e) => setReplaceExisting(e.target.checked)}
+                            className="h-3.5 w-3.5 rounded border-slate-300 text-teal-700 focus:ring-teal-700"
+                          />
+                          <span>Replace previous active medications with this prescription</span>
+                        </label>
+
                         <motion.button
                           whileTap={{ scale: 0.97 }}
                           type="button"
@@ -552,7 +658,7 @@ export function HealthVaultView({
                         >
                           <CheckCircle2 className="h-4 w-4" />
                           <span>
-                            {savingVerify ? 'Syncing Schedule...' : 'Confirm & Sync to Pillbox'}
+                            {savingVerify ? 'Updating Care Plan...' : 'Confirm & Update Care Plan'}
                           </span>
                         </motion.button>
                       </div>
@@ -563,14 +669,14 @@ export function HealthVaultView({
                 {activeDoc.previewDataUrl && (
                   <div className="border-t border-slate-200 pt-5">
                     <h3 className="font-display text-sm font-semibold text-slate-900">
-                      Source Document Scan
+                      Original Uploaded Document Photo
                     </h3>
                     <div className="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
                       <img
                         src={activeDoc.previewDataUrl}
                         alt={activeDoc.title}
                         referrerPolicy="no-referrer"
-                        className="max-h-80 w-full object-contain"
+                        className="max-h-96 w-full object-contain"
                       />
                     </div>
                   </div>

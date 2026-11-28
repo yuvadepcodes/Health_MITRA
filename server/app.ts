@@ -3,13 +3,18 @@ import dotenv from 'dotenv';
 import express from 'express';
 import { GoogleGenAI, Type } from '@google/genai';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { createInitialClinicalState, SEED_PATIENT_IDS } from './store';
+import {
+  createInitialClinicalState,
+  LEGACY_REMOVED_PATIENT_IDS,
+  SEED_PATIENT_IDS,
+} from './store';
 import type {
   AdherenceLog,
   CareAlert,
   DoseSlot,
   LanguageCode,
   Medication,
+  PrescriptionSlipRow,
   VaultDocument,
 } from '../src/types';
 
@@ -217,6 +222,137 @@ export async function initAndSyncSupabase(): Promise<{ ok: boolean; detail: stri
       return { ok: true, detail: 'Seeded initial clinical records into Supabase' };
     }
 
+    // Remove legacy Ramesh Kulkarni profile & records if still present in Supabase
+    for (const removedId of LEGACY_REMOVED_PATIENT_IDS) {
+      if (existingPatients.some((p) => p.id === removedId)) {
+        await Promise.all([
+          supabaseAdmin.from('care_alerts').delete().eq('patient_id', removedId),
+          supabaseAdmin.from('adherence_logs').delete().eq('patient_id', removedId),
+          supabaseAdmin.from('medications').delete().eq('patient_id', removedId),
+          supabaseAdmin.from('vault_documents').delete().eq('patient_id', removedId),
+        ]);
+        await supabaseAdmin.from('patients').delete().eq('id', removedId);
+      }
+    }
+
+    const filteredPatients = existingPatients.filter(
+      (p) => !LEGACY_REMOVED_PATIENT_IDS.includes(p.id as (typeof LEGACY_REMOVED_PATIENT_IDS)[number])
+    );
+
+    // Migrate legacy Lakshmi Devi seed profile in-place to SPANDANA N if detected
+    const seedDefaults = createInitialClinicalState();
+    const spandanaSeed = seedDefaults.patients[0];
+    const primaryDbPatient = filteredPatients.find((p) => p.id === SEED_PATIENT_IDS.spandana);
+    if (primaryDbPatient && primaryDbPatient.full_name === 'Lakshmi Devi') {
+      await supabaseAdmin
+        .from('patients')
+        .update({
+          full_name: spandanaSeed.fullName,
+          age: spandanaSeed.age,
+          preferred_language: spandanaSeed.preferredLanguage,
+          morning_time: `${spandanaSeed.slotTimes.morning}:00`,
+          afternoon_time: `${spandanaSeed.slotTimes.afternoon}:00`,
+          night_time: `${spandanaSeed.slotTimes.night}:00`,
+        })
+        .eq('id', SEED_PATIENT_IDS.spandana);
+
+      primaryDbPatient.full_name = spandanaSeed.fullName;
+      primaryDbPatient.age = spandanaSeed.age;
+      primaryDbPatient.preferred_language = spandanaSeed.preferredLanguage;
+      primaryDbPatient.morning_time = `${spandanaSeed.slotTimes.morning}:00`;
+      primaryDbPatient.afternoon_time = `${spandanaSeed.slotTimes.afternoon}:00`;
+      primaryDbPatient.night_time = `${spandanaSeed.slotTimes.night}:00`;
+
+      // Replace old Lakshmi seed docs/meds/alerts cleanly while preserving any user-uploaded records
+      const oldSeedDocIds = [
+        '22222222-2222-4222-8222-222222222201',
+        '22222222-2222-4222-8222-222222222202',
+        '22222222-2222-4222-8222-222222222203',
+      ];
+      const oldSeedMedIds = [
+        '33333333-3333-4333-8333-333333333301',
+        '33333333-3333-4333-8333-333333333302',
+        '33333333-3333-4333-8333-333333333303',
+        '33333333-3333-4333-8333-333333333304',
+        '33333333-3333-4333-8333-333333333305',
+      ];
+      await Promise.all([
+        supabaseAdmin.from('medications').delete().in('id', oldSeedMedIds),
+        supabaseAdmin.from('vault_documents').delete().in('id', oldSeedDocIds),
+        supabaseAdmin.from('care_alerts').delete().eq('id', '55555555-5555-4555-8555-555555555501'),
+        supabaseAdmin
+          .from('adherence_logs')
+          .delete()
+          .eq('patient_id', SEED_PATIENT_IDS.spandana)
+          .in('id', [
+            '44444444-4444-4444-8444-444444444401',
+            '44444444-4444-4444-8444-444444444402',
+            '44444444-4444-4444-8444-444444444403',
+          ]),
+      ]);
+
+      await supabaseAdmin.from('vault_documents').insert(
+        seedDefaults.documents.map((d) => ({
+          id: d.id,
+          patient_id: d.patientId,
+          doc_type: d.docType,
+          file_path: `${d.patientId}/${d.fileName}`,
+          plain_summary_en: d.summaryEn,
+          plain_summary_local: d.summaryLocal,
+          flagged_markers: d.flaggedMarkers,
+          extracted_raw: {
+            title: d.title,
+            doctorOrLab: d.doctorOrLab,
+            fileName: d.fileName,
+            hospitalName: d.hospitalName,
+            registrationNo: d.registrationNo,
+            patientNameOnDoc: d.patientNameOnDoc,
+            patientAgeOnDoc: d.patientAgeOnDoc,
+          },
+          is_verified: d.isVerified,
+          recorded_date: d.recordedDate,
+        }))
+      );
+
+      await supabaseAdmin.from('medications').insert(
+        seedDefaults.medications.map((m) => ({
+          id: m.id,
+          patient_id: m.patientId,
+          document_id: m.documentId,
+          name: m.name,
+          dosage: m.dosage,
+          slot: m.slot,
+          meal_timing: m.mealTiming,
+          duration_days: m.durationDays,
+          is_active: m.isActive,
+        }))
+      );
+
+      await supabaseAdmin.from('adherence_logs').insert(
+        seedDefaults.adherenceLogs.map((l) => ({
+          id: l.id,
+          patient_id: l.patientId,
+          dose_date: l.doseDate,
+          slot: l.slot,
+          scheduled_at: `${l.doseDate}T${l.scheduledTime}:00+05:30`,
+          taken_at: l.takenAt,
+          status: l.status,
+          source: l.source,
+        }))
+      );
+
+      await supabaseAdmin.from('care_alerts').insert(
+        seedDefaults.alerts.map((a) => ({
+          id: a.id,
+          patient_id: a.patientId,
+          alert_type: a.alertType,
+          message: `${a.title}: ${a.message}`,
+          is_read: a.isRead,
+          created_at: a.createdAt,
+        }))
+      );
+    }
+
     // Hydrate in-memory snapshot from live Supabase rows
     const [{ data: dbDocs }, { data: dbMeds }, { data: dbLogs }, { data: dbAlerts }] =
       await Promise.all([
@@ -232,9 +368,7 @@ export async function initAndSyncSupabase(): Promise<{ ok: boolean; detail: stri
           .order('created_at', { ascending: false }),
       ]);
 
-    const seedDefaults = createInitialClinicalState();
-
-    state.patients = existingPatients.map((row) => {
+    state.patients = filteredPatients.map((row) => {
       const fallback =
         seedDefaults.patients.find((p) => p.id === row.id) ?? seedDefaults.patients[0];
       return {
@@ -247,90 +381,159 @@ export async function initAndSyncSupabase(): Promise<{ ok: boolean; detail: stri
           : fallback.preferredLanguage,
         deviceId: row.device_id ?? fallback.deviceId,
         slotTimes: {
-          morning: String(row.morning_time || '08:00').slice(0, 5),
-          afternoon: String(row.afternoon_time || '13:00').slice(0, 5),
-          night: String(row.night_time || '20:00').slice(0, 5),
+          morning: String(row.morning_time || '08:30').slice(0, 5),
+          afternoon: String(row.afternoon_time || '13:30').slice(0, 5),
+          night: String(row.night_time || '20:30').slice(0, 5),
         },
+        lidState:
+          row.lid_state === 'open' || row.lid_state === 'closed' ? row.lid_state : null,
+        lastSeenAt: row.last_seen_at ?? null,
+        lastEventSlot: isValidSlot(row.last_event_slot) ? row.last_event_slot : null,
+        lastEventType:
+          row.last_event_type === 'opened' ||
+          row.last_event_type === 'closed' ||
+          row.last_event_type === 'heartbeat'
+            ? row.last_event_type
+            : null,
       };
     });
 
     if (dbDocs && dbDocs.length > 0) {
-      state.documents = dbDocs.map((d) => {
-        const meta = (d.extracted_raw ?? {}) as Record<string, string>;
+      const hydratedDocs: VaultDocument[] = [];
+      for (const d of dbDocs) {
+        if (LEGACY_REMOVED_PATIENT_IDS.includes(d.patient_id)) continue;
+        const meta = (d.extracted_raw ?? {}) as Record<string, unknown>;
         const fallback = seedDefaults.documents.find((s) => s.id === d.id);
-        return {
+
+        let previewUrl =
+          typeof meta.previewDataUrl === 'string' ? meta.previewDataUrl : undefined;
+        if (!previewUrl && meta.hasUploadedScan && d.file_path && supabaseAdmin) {
+          try {
+            const { data: signed } = await supabaseAdmin.storage
+              .from('health-vault')
+              .createSignedUrl(String(d.file_path), 86400);
+            if (signed?.signedUrl) {
+              previewUrl = signed.signedUrl;
+            }
+          } catch {
+            // Optional preview URL
+          }
+        }
+
+        hydratedDocs.push({
           id: d.id,
           patientId: d.patient_id,
           docType: d.doc_type,
-          title: meta.title || fallback?.title || `${d.doc_type} Record`,
-          fileName: meta.fileName || String(d.file_path).split('/').pop() || 'document',
+          title: String(meta.title || fallback?.title || `${d.doc_type} Record`),
+          fileName: String(meta.fileName || String(d.file_path).split('/').pop() || 'document'),
           recordedDate: d.recorded_date,
-          doctorOrLab: meta.doctorOrLab || fallback?.doctorOrLab || 'Health Vault',
+          doctorOrLab: String(meta.doctorOrLab || fallback?.doctorOrLab || 'Health Vault'),
           summaryEn: d.plain_summary_en || '',
           summaryLocal: d.plain_summary_local || '',
           flaggedMarkers: Array.isArray(d.flagged_markers) ? d.flagged_markers : [],
           isVerified: Boolean(d.is_verified),
-        };
-      });
+          previewDataUrl: previewUrl,
+          hospitalName:
+            typeof meta.hospitalName === 'string' ? meta.hospitalName : fallback?.hospitalName,
+          registrationNo:
+            typeof meta.registrationNo === 'string'
+              ? meta.registrationNo
+              : fallback?.registrationNo,
+          patientNameOnDoc:
+            typeof meta.patientNameOnDoc === 'string'
+              ? meta.patientNameOnDoc
+              : fallback?.patientNameOnDoc,
+          patientAgeOnDoc:
+            typeof meta.patientAgeOnDoc === 'string'
+              ? meta.patientAgeOnDoc
+              : fallback?.patientAgeOnDoc,
+          prescriptionRows: Array.isArray(meta.prescriptionRows)
+            ? (meta.prescriptionRows as PrescriptionSlipRow[])
+            : undefined,
+        });
+      }
+      state.documents = hydratedDocs;
     }
 
     if (dbMeds && dbMeds.length > 0) {
-      state.medications = dbMeds.map((m) => {
-        const fallback = seedDefaults.medications.find((s) => s.id === m.id);
-        return {
-          id: m.id,
-          patientId: m.patient_id,
-          documentId: m.document_id ?? '',
-          name: m.name,
-          dosage: m.dosage,
-          slot: isValidSlot(m.slot) ? m.slot : 'morning',
-          mealTiming: m.meal_timing ?? 'after_food',
-          durationDays: m.duration_days ?? 30,
-          purposeSimple: fallback?.purposeSimple || 'Daily prescribed therapy',
-          isActive: Boolean(m.is_active),
-        };
-      });
+      state.medications = dbMeds
+        .filter((m) => !LEGACY_REMOVED_PATIENT_IDS.includes(m.patient_id))
+        .map((m) => {
+          const fallback = seedDefaults.medications.find((s) => s.id === m.id);
+          return {
+            id: m.id,
+            patientId: m.patient_id,
+            documentId: m.document_id ?? '',
+            name: m.name,
+            dosage: m.dosage,
+            slot: isValidSlot(m.slot) ? m.slot : 'morning',
+            mealTiming: m.meal_timing ?? 'after_food',
+            durationDays: m.duration_days ?? 30,
+            purposeSimple: fallback?.purposeSimple || 'Daily prescribed therapy',
+            isActive: Boolean(m.is_active),
+          };
+        });
     }
 
     if (dbLogs && dbLogs.length > 0) {
-      state.adherenceLogs = dbLogs.map((l) => ({
-        id: l.id,
-        patientId: l.patient_id,
-        doseDate: l.dose_date,
-        slot: isValidSlot(l.slot) ? l.slot : 'morning',
-        scheduledTime: String(l.scheduled_at || '').slice(11, 16) || '08:00',
-        takenAt: l.taken_at,
-        status: l.status,
-        source: l.source ?? 'scheduled',
-      }));
+      state.adherenceLogs = dbLogs
+        .filter((l) => !LEGACY_REMOVED_PATIENT_IDS.includes(l.patient_id))
+        .map((l) => ({
+          id: l.id,
+          patientId: l.patient_id,
+          doseDate: l.dose_date,
+          slot: isValidSlot(l.slot) ? l.slot : 'morning',
+          scheduledTime: String(l.scheduled_at || '').slice(11, 16) || '08:30',
+          takenAt: l.taken_at,
+          status: l.status,
+          source: l.source ?? 'scheduled',
+        }));
     }
 
     if (dbAlerts && dbAlerts.length > 0) {
-      state.alerts = dbAlerts.map((a) => {
-        const rawMsg = String(a.message || '');
-        const colonIdx = rawMsg.indexOf(': ');
-        const title =
-          colonIdx > 0 && colonIdx < 60
-            ? rawMsg.slice(0, colonIdx)
-            : a.alert_type === 'critical_lab'
-            ? 'Lab Marker Alert'
-            : 'Care Alert';
-        const message = colonIdx > 0 && colonIdx < 60 ? rawMsg.slice(colonIdx + 2) : rawMsg;
-        return {
-          id: a.id,
-          patientId: a.patient_id,
-          alertType: a.alert_type,
-          title,
-          message,
-          createdAt: a.created_at,
-          isRead: Boolean(a.is_read),
-        };
-      });
+      state.alerts = dbAlerts
+        .filter((a) => !LEGACY_REMOVED_PATIENT_IDS.includes(a.patient_id))
+        .map((a) => {
+          const rawMsg = String(a.message || '');
+          const colonIdx = rawMsg.indexOf(': ');
+          const title =
+            colonIdx > 0 && colonIdx < 60
+              ? rawMsg.slice(0, colonIdx)
+              : a.alert_type === 'critical_lab'
+              ? 'Lab Marker Alert'
+              : 'Care Alert';
+          const message = colonIdx > 0 && colonIdx < 60 ? rawMsg.slice(colonIdx + 2) : rawMsg;
+          return {
+            id: a.id,
+            patientId: a.patient_id,
+            alertType: a.alert_type,
+            title,
+            message,
+            createdAt: a.created_at,
+            isRead: Boolean(a.is_read),
+          };
+        });
     }
 
-    if (!state.biomarkerTrends[SEED_PATIENT_IDS.lakshmi]) {
-      state.biomarkerTrends = seedDefaults.biomarkerTrends;
-      state.weeklyAdherence = seedDefaults.weeklyAdherence;
+    // Update attending clinician/hospital from the latest verified prescription if present
+    for (const pat of state.patients) {
+      const latestVerifiedRx = state.documents.find(
+        (d) => d.patientId === pat.id && d.docType === 'prescription' && d.isVerified
+      );
+      if (latestVerifiedRx) {
+        if (latestVerifiedRx.doctorOrLab) pat.attendingDoctor = latestVerifiedRx.doctorOrLab;
+        if (latestVerifiedRx.hospitalName) {
+          pat.attendingHospital = latestVerifiedRx.hospitalName;
+          pat.conditionSummary = `Active Rx · ${latestVerifiedRx.hospitalName.split(',')[0]}`;
+        }
+        if (latestVerifiedRx.recordedDate) pat.lastDischargeDate = latestVerifiedRx.recordedDate;
+      }
+      if (!state.biomarkerTrends[pat.id]) {
+        state.biomarkerTrends[pat.id] = seedDefaults.biomarkerTrends[SEED_PATIENT_IDS.spandana];
+      }
+      if (!state.weeklyAdherence[pat.id]) {
+        state.weeklyAdherence[pat.id] = seedDefaults.weeklyAdherence[SEED_PATIENT_IDS.spandana];
+      }
     }
 
     return { ok: true, detail: `Hydrated ${state.patients.length} patients from Supabase` };
@@ -342,15 +545,52 @@ export async function initAndSyncSupabase(): Promise<{ ok: boolean; detail: stri
 export async function syncExternalSupabaseUpdates(): Promise<void> {
   if (!supabaseAdmin) return;
   try {
-    const [{ data: dbLogs, error: lErr }, { data: dbAlerts, error: aErr }] = await Promise.all([
+    const [
+      { data: dbLogs, error: lErr },
+      { data: dbAlerts, error: aErr },
+      { data: dbPatients, error: pErr },
+    ] = await Promise.all([
       supabaseAdmin.from('adherence_logs').select('*'),
       supabaseAdmin
         .from('care_alerts')
         .select('*')
         .order('created_at', { ascending: false }),
+      supabaseAdmin
+        .from('patients')
+        .select('id, lid_state, last_seen_at, last_event_slot, last_event_type'),
     ]);
 
     let changed = false;
+
+    if (!pErr && dbPatients) {
+      for (const row of dbPatients) {
+        const target = state.patients.find((p) => p.id === row.id);
+        if (!target) continue;
+        const nextLid =
+          row.lid_state === 'open' || row.lid_state === 'closed' ? row.lid_state : null;
+        const nextSeen = row.last_seen_at ?? null;
+        const nextSlot = isValidSlot(row.last_event_slot) ? row.last_event_slot : null;
+        const nextType =
+          row.last_event_type === 'opened' ||
+          row.last_event_type === 'closed' ||
+          row.last_event_type === 'heartbeat'
+            ? row.last_event_type
+            : null;
+
+        if (
+          target.lidState !== nextLid ||
+          target.lastSeenAt !== nextSeen ||
+          target.lastEventSlot !== nextSlot ||
+          target.lastEventType !== nextType
+        ) {
+          target.lidState = nextLid;
+          target.lastSeenAt = nextSeen;
+          target.lastEventSlot = nextSlot;
+          target.lastEventType = nextType;
+          changed = true;
+        }
+      }
+    }
 
     if (!lErr && dbLogs) {
       const mappedLogs: AdherenceLog[] = dbLogs.map((l) => {
@@ -422,6 +662,13 @@ export function startRealtimeSync(): void {
   if (!supabaseAdmin) return;
   supabaseAdmin
     .channel('pillbox-live-sync')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'patients' },
+      () => {
+        void syncExternalSupabaseUpdates();
+      }
+    )
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'adherence_logs' },
@@ -610,25 +857,25 @@ export function createApiApp(): express.Express {
     const newPatient = {
       id,
       fullName: fullName.trim(),
-      age: Number(age) > 0 ? Number(age) : 65,
+      age: Number(age) > 0 ? Number(age) : 35,
       gender: String(gender || 'Female'),
-      conditionSummary: String(conditionSummary || 'Post-Discharge Recovery'),
+      conditionSummary: String(conditionSummary || 'Outpatient Care'),
       preferredLanguage: lang,
       avatarUrl:
         String(gender).toLowerCase() === 'male'
           ? '/src/assets/images/patient_ramesh_avatar_1795849523946.jpg'
-          : '/src/assets/images/patient_lakshmi_avatar_1795849523015.jpg',
-      attendingDoctor: String(attendingDoctor || 'Dr. Priya Sharma, MD'),
-      attendingHospital: 'St. Mary Heart Institute, Bengaluru',
+          : '/spandana-avatar.svg',
+      attendingDoctor: String(attendingDoctor || 'Dr. Sharada M., MBBS, DGO, MRCOG'),
+      attendingHospital: 'Shripad Hegde Kadave Institute of Medical Sciences, Sirsi',
       doctorAvatarUrl: '/src/assets/images/doctor_meera_avatar_1795849523787.jpg',
       caregiverName: String(caregiverName || 'Family Caregiver'),
       caregiverRelation: String(caregiverRelation || 'Family'),
       deviceId,
       lastDischargeDate: today,
       slotTimes: {
-        morning: '08:00',
-        afternoon: '13:00',
-        night: '20:00',
+        morning: '08:30',
+        afternoon: '13:30',
+        night: '20:30',
       },
     };
 
@@ -824,12 +1071,19 @@ export function createApiApp(): express.Express {
         : 'prescription';
 
     try {
-      const prompt = `You are a careful clinical assistant helping elderly non-English-speaking patients and their family caregivers.
+      const prompt = `You are a careful clinical assistant helping patients and family caregivers read real clinic prescriptions and lab reports accurately.
 Analyze the attached medical document (${cleanDocType}).
-1. Write a clear, reassuring plain-language summary in English (2-3 sentences).
-2. Write the same reassuring plain-language summary in ${LANGUAGE_LABELS[lang]} at a 6th-grade reading level so an elderly patient understands it easily.
-3. Extract any lab biomarkers with their value, normal reference range, status ("normal", "borderline", or "high"), and simple 1-sentence explanations in both English and ${LANGUAGE_LABELS[lang]}.
-4. Extract every medication mentioned. If a medicine is prescribed twice daily (like 1-0-1) or thrice daily (1-1-1), emit separate entries for each slot ("morning", "afternoon", "night"). Specify meal timing ("before_food", "after_food", or "anytime") and simple purpose.`;
+1. Extract exact header details if visible: hospital/clinic name ("hospitalName"), registration/OPD/ID number ("registrationNo"), doctor name & credentials/KMC number ("doctorOrLab"), patient name ("patientNameOnDoc"), patient age ("patientAgeOnDoc"), and date in YYYY-MM-DD format ("recordedDate", e.g. 11/11/26 -> 2026-11-11).
+2. Write a clear, reassuring plain-language summary in English (2-3 sentences).
+3. Write the same reassuring plain-language summary in ${LANGUAGE_LABELS[lang]} at a simple everyday reading level.
+4. Extract any lab biomarkers with their value, normal reference range, status ("normal", "borderline", or "high"), and simple 1-sentence explanations in both English and ${LANGUAGE_LABELS[lang]}.
+5. If this is a prescription table (like SL No. | Drug | Morning | Afternoon | Evening | Remarks):
+   - Populate "prescriptionRows" preserving each medicine row exactly as written (e.g. drug: "T. Tranexa-MF", quantity: "10 tabs", morning: "1", afternoon: "0", evening: "1", remarks: "").
+   - In "medications", emit ONE entry per active daily time slot for each medicine:
+     * Map Morning -> slot "morning"
+     * Map Afternoon -> slot "afternoon"
+     * Map Evening / Night -> slot "night"
+     For example, 1-0-1 produces two entries (morning and night), 0-0-1 produces one night entry, 0-1-0 produces one afternoon entry. Expand "T." cleanly to "T." or "Tab.", include tablet count or dose in "dosage" (e.g. "1 tablet · 10 tabs"), specify meal timing ("before_food", "after_food", or "anytime"), durationDays (estimate from circled tablet count if visible, e.g. 10 tabs at 2/day = 5 days, 30 tabs at 1/day = 30 days), and a simple 1-line clinical purpose.`;
 
       const response = await generateWithFallback({
         model: 'gemini-4-hydrogen',
@@ -840,18 +1094,58 @@ Analyze the attached medical document (${cleanDocType}).
           ],
         },
         config: {
+          maxOutputTokens: 4096,
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
+            required: [
+              'title',
+              'doctorOrLab',
+              'recordedDate',
+              'summaryEn',
+              'summaryLocal',
+              'flaggedMarkers',
+              'prescriptionRows',
+              'medications',
+            ],
             properties: {
               title: { type: Type.STRING },
+              hospitalName: { type: Type.STRING },
+              registrationNo: { type: Type.STRING },
               doctorOrLab: { type: Type.STRING },
+              patientNameOnDoc: { type: Type.STRING },
+              patientAgeOnDoc: { type: Type.STRING },
+              recordedDate: { type: Type.STRING },
               summaryEn: { type: Type.STRING },
               summaryLocal: { type: Type.STRING },
+              prescriptionRows: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  required: ['slNo', 'drug', 'morning', 'afternoon', 'evening'],
+                  properties: {
+                    slNo: { type: Type.INTEGER },
+                    drug: { type: Type.STRING },
+                    quantity: { type: Type.STRING },
+                    morning: { type: Type.STRING },
+                    afternoon: { type: Type.STRING },
+                    evening: { type: Type.STRING },
+                    remarks: { type: Type.STRING },
+                  },
+                },
+              },
               flaggedMarkers: {
                 type: Type.ARRAY,
                 items: {
                   type: Type.OBJECT,
+                  required: [
+                    'name',
+                    'value',
+                    'referenceRange',
+                    'status',
+                    'simpleMeaningEn',
+                    'simpleMeaningLocal',
+                  ],
                   properties: {
                     name: { type: Type.STRING },
                     value: { type: Type.STRING },
@@ -866,6 +1160,14 @@ Analyze the attached medical document (${cleanDocType}).
                 type: Type.ARRAY,
                 items: {
                   type: Type.OBJECT,
+                  required: [
+                    'name',
+                    'dosage',
+                    'slot',
+                    'mealTiming',
+                    'durationDays',
+                    'purposeSimple',
+                  ],
                   properties: {
                     name: { type: Type.STRING },
                     dosage: { type: Type.STRING },
@@ -885,18 +1187,49 @@ Analyze the attached medical document (${cleanDocType}).
       });
 
       const parsed = JSON.parse((response.text ?? '{}').trim());
+      console.log('Parsed document keys:', Object.keys(parsed), 'rows:', parsed.prescriptionRows?.length ?? 0, 'meds:', parsed.medications?.length ?? 0);
       const docId = crypto.randomUUID();
       const today = new Date().toISOString().slice(0, 10);
+      const parsedDate =
+        typeof parsed.recordedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.recordedDate)
+          ? parsed.recordedDate
+          : today;
       const safeName = String(fileName || 'uploaded_record').replace(/[^a-zA-Z0-9._-]/g, '_');
       const storagePath = `${patientId}/${Date.now()}_${safeName}`;
+      const localPreviewDataUrl = mimeType.startsWith('image/')
+        ? `data:${mimeType};base64,${base64Data}`
+        : undefined;
 
+      let signedPreviewUrl: string | undefined;
       // Upload raw file to Supabase Storage bucket `health-vault`
       if (supabaseAdmin) {
         const fileBytes = Buffer.from(String(base64Data), 'base64');
-        await supabaseAdmin.storage
+        const { error: uploadErr } = await supabaseAdmin.storage
           .from('health-vault')
           .upload(storagePath, fileBytes, { contentType: mimeType, upsert: true });
+        if (!uploadErr && mimeType.startsWith('image/')) {
+          const { data: signed } = await supabaseAdmin.storage
+            .from('health-vault')
+            .createSignedUrl(storagePath, 86400);
+          signedPreviewUrl = signed?.signedUrl;
+        }
       }
+
+      const prescriptionRows: PrescriptionSlipRow[] | undefined = Array.isArray(
+        parsed.prescriptionRows
+      )
+        ? parsed.prescriptionRows
+            .filter((r: Record<string, unknown>) => r?.drug)
+            .map((r: Record<string, unknown>, idx: number) => ({
+              slNo: Number(r.slNo) || idx + 1,
+              drug: String(r.drug || ''),
+              quantity: r.quantity ? String(r.quantity) : undefined,
+              morning: String(r.morning ?? '0'),
+              afternoon: String(r.afternoon ?? '0'),
+              evening: String(r.evening ?? '0'),
+              remarks: r.remarks ? String(r.remarks) : undefined,
+            }))
+        : undefined;
 
       const newDoc: VaultDocument = {
         id: docId,
@@ -904,13 +1237,18 @@ Analyze the attached medical document (${cleanDocType}).
         docType: cleanDocType,
         title: parsed.title || `${cleanDocType.replace('_', ' ')} Upload`,
         fileName: safeName,
-        recordedDate: today,
+        recordedDate: parsedDate,
         doctorOrLab: parsed.doctorOrLab || 'Uploaded Record',
         summaryEn: parsed.summaryEn || 'Document parsed and ready for caregiver review.',
         summaryLocal: parsed.summaryLocal || parsed.summaryEn || '',
         flaggedMarkers: Array.isArray(parsed.flaggedMarkers) ? parsed.flaggedMarkers : [],
         isVerified: false,
-        previewDataUrl: mimeType.startsWith('image/') ? `data:${mimeType};base64,${base64Data}` : undefined,
+        previewDataUrl: localPreviewDataUrl || signedPreviewUrl,
+        hospitalName: parsed.hospitalName || undefined,
+        registrationNo: parsed.registrationNo || undefined,
+        patientNameOnDoc: parsed.patientNameOnDoc || undefined,
+        patientAgeOnDoc: parsed.patientAgeOnDoc || undefined,
+        prescriptionRows,
       };
 
       const draftMeds: Medication[] = (Array.isArray(parsed.medications) ? parsed.medications : []).map(
@@ -931,6 +1269,34 @@ Analyze the attached medical document (${cleanDocType}).
         })
       );
 
+      // Fallback: derive medications directly from prescriptionRows if medications array was empty
+      if (draftMeds.length === 0 && prescriptionRows && prescriptionRows.length > 0) {
+        for (const row of prescriptionRows) {
+          const slots: { val: string; slot: DoseSlot }[] = [
+            { val: row.morning, slot: 'morning' },
+            { val: row.afternoon, slot: 'afternoon' },
+            { val: row.evening, slot: 'night' },
+          ];
+          for (const s of slots) {
+            const num = Number(String(s.val).replace(/[^0-9.]/g, ''));
+            if (num > 0) {
+              draftMeds.push({
+                id: crypto.randomUUID(),
+                patientId,
+                documentId: docId,
+                name: row.drug,
+                dosage: `${num} tablet${row.quantity ? ` (${row.quantity})` : ''}`,
+                slot: s.slot,
+                mealTiming: 'after_food',
+                durationDays: 15,
+                purposeSimple: row.remarks || 'Prescribed clinic medication',
+                isActive: false,
+              });
+            }
+          }
+        }
+      }
+
       if (supabaseAdmin) {
         await supabaseAdmin.from('vault_documents').insert({
           id: newDoc.id,
@@ -944,9 +1310,15 @@ Analyze the attached medical document (${cleanDocType}).
             title: newDoc.title,
             doctorOrLab: newDoc.doctorOrLab,
             fileName: newDoc.fileName,
+            hospitalName: newDoc.hospitalName,
+            registrationNo: newDoc.registrationNo,
+            patientNameOnDoc: newDoc.patientNameOnDoc,
+            patientAgeOnDoc: newDoc.patientAgeOnDoc,
+            prescriptionRows: newDoc.prescriptionRows,
+            hasUploadedScan: Boolean(mimeType.startsWith('image/')),
           },
           is_verified: false,
-          recorded_date: today,
+          recorded_date: parsedDate,
         });
 
         if (draftMeds.length > 0) {
@@ -973,8 +1345,8 @@ Analyze the attached medical document (${cleanDocType}).
         id: crypto.randomUUID(),
         patientId,
         alertType: 'verification_needed',
-        title: 'Review Extracted Record Before Pillbox Sync',
-        message: `${newDoc.title} extracted ${draftMeds.length} medication slot(s). Confirm schedule to sync with ${patient.deviceId}.`,
+        title: 'Review Extracted Prescription',
+        message: `${newDoc.title} extracted ${draftMeds.length} dose slot(s). Confirm to update ${patient.fullName}'s live care schedule.`,
         createdAt: new Date().toISOString(),
         isRead: false,
       });
@@ -990,7 +1362,7 @@ Analyze the attached medical document (${cleanDocType}).
   // Human-in-the-loop Caregiver Verification: activates medications & syncs Supabase + schedule
   app.post('/api/records/:docId/verify', async (req, res) => {
     const { docId } = req.params;
-    const { medications: editedMeds } = req.body ?? {};
+    const { medications: editedMeds, replaceExisting } = req.body ?? {};
 
     const doc = state.documents.find((d) => d.id === docId);
     if (!doc) {
@@ -999,6 +1371,23 @@ Analyze the attached medical document (${cleanDocType}).
     }
 
     doc.isVerified = true;
+    const shouldReplace =
+      typeof replaceExisting === 'boolean' ? replaceExisting : doc.docType === 'prescription';
+
+    if (shouldReplace) {
+      for (const m of state.medications) {
+        if (m.patientId === doc.patientId && m.documentId !== docId) {
+          m.isActive = false;
+        }
+      }
+      if (supabaseAdmin) {
+        await supabaseAdmin
+          .from('medications')
+          .update({ is_active: false })
+          .eq('patient_id', doc.patientId)
+          .neq('document_id', docId);
+      }
+    }
 
     const confirmedMeds: Medication[] = [];
     if (Array.isArray(editedMeds)) {
@@ -1055,9 +1444,49 @@ Analyze the attached medical document (${cleanDocType}).
     const patient = state.patients.find((p) => p.id === doc.patientId);
     const today = new Date().toISOString().slice(0, 10);
     if (patient) {
+      if (doc.doctorOrLab && doc.doctorOrLab !== 'Uploaded Record') {
+        patient.attendingDoctor = doc.doctorOrLab;
+      }
+      if (doc.hospitalName) {
+        patient.attendingHospital = doc.hospitalName;
+      }
+      if (doc.docType === 'prescription') {
+        patient.lastDischargeDate = doc.recordedDate || today;
+        patient.conditionSummary = doc.hospitalName
+          ? `Active Rx · ${doc.hospitalName.split(',')[0]}`
+          : `Active Rx · ${doc.doctorOrLab}`;
+      }
+
       const activeSlots = new Set(
         state.medications.filter((m) => m.patientId === patient.id && m.isActive).map((m) => m.slot)
       );
+
+      // Remove pending today slots that no longer have active medicines
+      state.adherenceLogs = state.adherenceLogs.filter(
+        (l) =>
+          !(
+            l.patientId === patient.id &&
+            l.doseDate === today &&
+            l.status === 'pending' &&
+            !activeSlots.has(l.slot)
+          )
+      );
+
+      if (supabaseAdmin) {
+        const inactiveSlots = (['morning', 'afternoon', 'night'] as DoseSlot[]).filter(
+          (s) => !activeSlots.has(s)
+        );
+        if (inactiveSlots.length > 0) {
+          await supabaseAdmin
+            .from('adherence_logs')
+            .delete()
+            .eq('patient_id', patient.id)
+            .eq('dose_date', today)
+            .eq('status', 'pending')
+            .in('slot', inactiveSlots);
+        }
+      }
+
       for (const slot of activeSlots) {
         const exists = state.adherenceLogs.some(
           (l) => l.patientId === patient.id && l.doseDate === today && l.slot === slot
@@ -1101,6 +1530,26 @@ Analyze the attached medical document (${cleanDocType}).
 
     broadcastUpdate('state_sync', state);
     res.json({ ok: true, document: doc });
+  });
+
+  // Delete a document record
+  app.delete('/api/records/:docId', async (req, res) => {
+    const { docId } = req.params;
+    const idx = state.documents.findIndex((d) => d.id === docId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Document not found.' });
+      return;
+    }
+    state.documents.splice(idx, 1);
+    state.medications = state.medications.filter((m) => m.documentId !== docId);
+    if (supabaseAdmin) {
+      await Promise.all([
+        supabaseAdmin.from('medications').delete().eq('document_id', docId),
+        supabaseAdmin.from('vault_documents').delete().eq('id', docId),
+      ]);
+    }
+    broadcastUpdate('state_sync', state);
+    res.json({ ok: true });
   });
 
   // Vernacular Voice Care Companion (Sarvam AI STT/TTS + Gemini Grounded Reasoning)
@@ -1326,7 +1775,7 @@ Patient Question: "${transcript}"`;
     });
   });
 
-  // ESP32 Hardware Endpoint / Simulator: Reed switch lid-open event
+  // ESP32 Hardware Endpoint / Simulator: Reed switch lid-open / closed event
   app.post('/api/device/:deviceId/event', async (req, res) => {
     if (!verifyDeviceSecret(req.header('x-device-secret'))) {
       res.status(401).json({ error: 'Invalid device secret' });
@@ -1334,8 +1783,10 @@ Patient Question: "${transcript}"`;
     }
 
     const { deviceId } = req.params;
-    const { slot, source } = req.body ?? {};
-    if (!isValidSlot(slot)) {
+    const { slot, source, action } = req.body ?? {};
+    const eventAction = action === 'closed' || action === 'heartbeat' ? action : 'opened';
+
+    if (eventAction === 'opened' && !isValidSlot(slot)) {
       res.status(400).json({ error: 'Invalid slot. Expected morning, afternoon, or night.' });
       return;
     }
@@ -1350,46 +1801,136 @@ Patient Question: "${transcript}"`;
     const nowIso = new Date().toISOString();
     const eventSource = source === 'esp32_reed' || source === 'caregiver_manual' ? source : 'simulator';
 
-    let log = state.adherenceLogs.find(
-      (l) => l.patientId === patient.id && l.doseDate === today && l.slot === slot
-    );
-
-    if (log) {
-      log.status = 'taken';
-      log.takenAt = nowIso;
-      log.source = eventSource;
+    if (eventAction === 'opened' || eventAction === 'closed') {
+      patient.lidState = eventAction === 'opened' ? 'open' : 'closed';
+      patient.lastEventType = eventAction;
+      if (isValidSlot(slot)) patient.lastEventSlot = slot;
     } else {
-      log = {
-        id: crypto.randomUUID(),
-        patientId: patient.id,
-        doseDate: today,
-        slot,
-        scheduledTime: patient.slotTimes[slot],
-        takenAt: nowIso,
-        status: 'taken',
-        source: eventSource,
-      };
-      state.adherenceLogs.push(log);
+      patient.lastEventType = 'heartbeat';
+    }
+    patient.lastSeenAt = nowIso;
+
+    let log: AdherenceLog | undefined;
+    if (eventAction === 'opened' && isValidSlot(slot)) {
+      log = state.adherenceLogs.find(
+        (l) => l.patientId === patient.id && l.doseDate === today && l.slot === slot
+      );
+
+      if (log) {
+        log.status = 'taken';
+        log.takenAt = nowIso;
+        log.source = eventSource;
+      } else {
+        log = {
+          id: crypto.randomUUID(),
+          patientId: patient.id,
+          doseDate: today,
+          slot,
+          scheduledTime: patient.slotTimes[slot],
+          takenAt: nowIso,
+          status: 'taken',
+          source: eventSource,
+        };
+        state.adherenceLogs.push(log);
+      }
     }
 
     if (supabaseAdmin) {
-      await supabaseAdmin.from('adherence_logs').upsert(
-        {
-          id: log.id,
-          patient_id: patient.id,
-          dose_date: today,
-          slot,
-          scheduled_at: `${today}T${patient.slotTimes[slot]}:00+05:30`,
-          taken_at: nowIso,
-          status: 'taken',
-          source: eventSource,
-        },
-        { onConflict: 'patient_id,dose_date,slot' }
-      );
+      if (log && isValidSlot(slot)) {
+        await supabaseAdmin.from('adherence_logs').upsert(
+          {
+            id: log.id,
+            patient_id: patient.id,
+            dose_date: today,
+            slot,
+            scheduled_at: `${today}T${patient.slotTimes[slot]}:00+05:30`,
+            taken_at: nowIso,
+            status: 'taken',
+            source: eventSource,
+          },
+          { onConflict: 'patient_id,dose_date,slot' }
+        );
+      }
+
+      try {
+        await supabaseAdmin
+          .from('patients')
+          .update({
+            lid_state: patient.lidState,
+            last_seen_at: nowIso,
+            last_event_slot: patient.lastEventSlot ?? null,
+            last_event_type: patient.lastEventType,
+          })
+          .eq('id', patient.id);
+      } catch {
+        // Columns optional until SQL migration runs
+      }
     }
 
     broadcastUpdate('state_sync', state);
-    res.json({ ok: true, log });
+    res.json({ ok: true, log: log ?? null, patient });
+  });
+
+  // Reset today's adherence slots to pending for live hardware demos
+  app.post('/api/device/:deviceId/reset-demo', async (req, res) => {
+    const { deviceId } = req.params;
+    const patient = state.patients.find((p) => p.deviceId === deviceId);
+    if (!patient) {
+      res.status(404).json({ error: 'Device not registered' });
+      return;
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const activeSlots = new Set(
+      state.medications.filter((m) => m.patientId === patient.id && m.isActive).map((m) => m.slot)
+    );
+    const slotsToReset: DoseSlot[] =
+      activeSlots.size > 0 ? Array.from(activeSlots) : ['morning', 'afternoon', 'night'];
+
+    for (const slot of slotsToReset) {
+      const existing = state.adherenceLogs.find(
+        (l) => l.patientId === patient.id && l.doseDate === today && l.slot === slot
+      );
+      if (existing) {
+        existing.status = 'pending';
+        existing.takenAt = null;
+        existing.source = 'scheduled';
+      } else {
+        state.adherenceLogs.push({
+          id: crypto.randomUUID(),
+          patientId: patient.id,
+          doseDate: today,
+          slot,
+          scheduledTime: patient.slotTimes[slot],
+          takenAt: null,
+          status: 'pending',
+          source: 'scheduled',
+        });
+      }
+    }
+
+    patient.lidState = 'closed';
+    patient.lastEventType = null;
+
+    if (supabaseAdmin) {
+      await supabaseAdmin
+        .from('adherence_logs')
+        .update({ status: 'pending', taken_at: null, source: 'scheduled' })
+        .eq('patient_id', patient.id)
+        .eq('dose_date', today);
+
+      try {
+        await supabaseAdmin
+          .from('patients')
+          .update({ lid_state: 'closed', last_event_type: null })
+          .eq('id', patient.id);
+      } catch {
+        // Columns optional until SQL migration runs
+      }
+    }
+
+    broadcastUpdate('state_sync', state);
+    res.json({ ok: true });
   });
 
   // Simulate missed-dose window escalation

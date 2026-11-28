@@ -10,51 +10,33 @@ function todayIso() {
   return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 }
 var SEED_PATIENT_IDS = {
-  lakshmi: "11111111-1111-4111-8111-111111111101",
-  ramesh: "11111111-1111-4111-8111-111111111102"
+  spandana: "11111111-1111-4111-8111-111111111101"
 };
+var LEGACY_REMOVED_PATIENT_IDS = [
+  "11111111-1111-4111-8111-111111111102"
+  // Removed Ramesh Kulkarni
+];
 function createInitialClinicalState() {
   const today = todayIso();
   return {
     patients: [
       {
-        id: SEED_PATIENT_IDS.lakshmi,
-        fullName: "Lakshmi Devi",
-        age: 68,
+        id: SEED_PATIENT_IDS.spandana,
+        fullName: "SPANDANA N",
+        age: 19,
         gender: "Female",
-        conditionSummary: "Type 2 Diabetes \xB7 Post-CABG Recovery",
+        conditionSummary: "Outpatient Gynaecology & Iron Support \xB7 Sirsi",
         preferredLanguage: "kn",
-        avatarUrl: "/src/assets/images/patient_lakshmi_avatar_1795849523015.jpg",
-        attendingDoctor: "Dr. Priya Sharma, MD",
-        attendingHospital: "St. Mary Heart Institute, Bengaluru",
+        avatarUrl: "/spandana-avatar.svg",
+        attendingDoctor: "Dr. Sharada M., MBBS, DGO, MRCOG",
+        attendingHospital: "Shripad Hegde Kadave Institute of Medical Sciences, Sirsi",
         doctorAvatarUrl: "/src/assets/images/doctor_meera_avatar_1795849523787.jpg",
-        caregiverName: "Ananya Rao",
-        caregiverRelation: "Daughter",
+        caregiverName: "Kavya N",
+        caregiverRelation: "Sister",
         deviceId: "pillbox-001",
-        lastDischargeDate: "2026-11-12",
+        lastDischargeDate: "2026-11-11",
         slotTimes: {
-          morning: "08:00",
-          afternoon: "13:00",
-          night: "20:00"
-        }
-      },
-      {
-        id: SEED_PATIENT_IDS.ramesh,
-        fullName: "Ramesh Kulkarni",
-        age: 72,
-        gender: "Male",
-        conditionSummary: "Hypertension \xB7 Chronic Kidney Care Stage 2",
-        preferredLanguage: "hi",
-        avatarUrl: "/src/assets/images/patient_ramesh_avatar_1795849523946.jpg",
-        attendingDoctor: "Dr. Priya Sharma, MD",
-        attendingHospital: "St. Mary Heart Institute, Bengaluru",
-        doctorAvatarUrl: "/src/assets/images/doctor_meera_avatar_1795849523787.jpg",
-        caregiverName: "Vikram Kulkarni",
-        caregiverRelation: "Son",
-        deviceId: "pillbox-002",
-        lastDischargeDate: "2026-11-04",
-        slotTimes: {
-          morning: "07:30",
+          morning: "08:30",
           afternoon: "13:30",
           night: "20:30"
         }
@@ -63,103 +45,59 @@ function createInitialClinicalState() {
     documents: [
       {
         id: "22222222-2222-4222-8222-222222222201",
-        patientId: SEED_PATIENT_IDS.lakshmi,
+        patientId: SEED_PATIENT_IDS.spandana,
         docType: "discharge_summary",
-        title: "Post-Discharge Cardiology Care Plan",
-        fileName: "cardiology_discharge_nov12.pdf",
-        recordedDate: "2026-11-12",
-        doctorOrLab: "Dr. Priya Sharma, St. Mary Heart Institute",
-        summaryEn: "Discharged in stable condition after cardiac monitoring. Continue blood pressure, diabetes, and blood-thinner medicines strictly on schedule. Avoid excess salt and check fasting blood sugar weekly.",
-        summaryLocal: "\u0CB9\u0CC3\u0CA6\u0CAF \u0CA4\u0CAA\u0CBE\u0CB8\u0CA3\u0CC6\u0CAF \u0CA8\u0C82\u0CA4\u0CB0 \u0C86\u0CB0\u0CCB\u0C97\u0CCD\u0CAF \u0CB8\u0CCD\u0CA5\u0CBF\u0CB0\u0CB5\u0CBE\u0C97\u0CBF\u0CA6\u0CC6. \u0CB0\u0C95\u0CCD\u0CA4\u0CA6\u0CCA\u0CA4\u0CCD\u0CA4\u0CA1, \u0CB8\u0C95\u0CCD\u0C95\u0CB0\u0CC6 \u0C95\u0CBE\u0CAF\u0CBF\u0CB2\u0CC6 \u0CAE\u0CA4\u0CCD\u0CA4\u0CC1 \u0CB0\u0C95\u0CCD\u0CA4 \u0CA4\u0CC6\u0CB3\u0CC1\u0CB5\u0CBE\u0C97\u0CBF\u0CB8\u0CC1\u0CB5 \u0CAE\u0CBE\u0CA4\u0CCD\u0CB0\u0CC6\u0C97\u0CB3\u0CA8\u0CCD\u0CA8\u0CC1 \u0CB8\u0CAE\u0CAF\u0C95\u0CCD\u0C95\u0CC6 \u0CB8\u0CB0\u0CBF\u0CAF\u0CBE\u0C97\u0CBF \u0CA4\u0CC6\u0C97\u0CC6\u0CA6\u0CC1\u0C95\u0CCA\u0CB3\u0CCD\u0CB3\u0CBF. \u0C89\u0CAA\u0CCD\u0CAA\u0CA8\u0CCD\u0CA8\u0CC1 \u0C95\u0CA1\u0CBF\u0CAE\u0CC6 \u0CAE\u0CBE\u0CA1\u0CBF \u0CAE\u0CA4\u0CCD\u0CA4\u0CC1 \u0CB5\u0CBE\u0CB0\u0C95\u0CCD\u0C95\u0CCA\u0CAE\u0CCD\u0CAE\u0CC6 \u0CB8\u0C95\u0CCD\u0C95\u0CB0\u0CC6 \u0CAA\u0CB0\u0CC0\u0C95\u0CCD\u0CB7\u0CC6 \u0CAE\u0CBE\u0CA1\u0CBF\u0CB8\u0CBF.",
-        flaggedMarkers: [
-          {
-            name: "Discharge BP",
-            value: "132/82 mmHg",
-            referenceRange: "< 130/80 mmHg",
-            status: "borderline",
-            simpleMeaningEn: "Blood pressure is nearly controlled; keep taking morning tablet regularly.",
-            simpleMeaningLocal: "\u0CB0\u0C95\u0CCD\u0CA4\u0CA6\u0CCA\u0CA4\u0CCD\u0CA4\u0CA1 \u0CAC\u0CB9\u0CC1\u0CA4\u0CC7\u0C95 \u0CA8\u0CBF\u0CAF\u0C82\u0CA4\u0CCD\u0CB0\u0CA3\u0CA6\u0CB2\u0CCD\u0CB2\u0CBF\u0CA6\u0CC6; \u0CAC\u0CC6\u0CB3\u0C97\u0CBF\u0CA8 \u0CAE\u0CBE\u0CA4\u0CCD\u0CB0\u0CC6\u0CAF\u0CA8\u0CCD\u0CA8\u0CC1 \u0CA4\u0CAA\u0CCD\u0CAA\u0CA6\u0CC6 \u0CA4\u0CC6\u0C97\u0CC6\u0CA6\u0CC1\u0C95\u0CCA\u0CB3\u0CCD\u0CB3\u0CBF."
-          }
-        ],
-        isVerified: true
-      },
-      {
-        id: "22222222-2222-4222-8222-222222222202",
-        patientId: SEED_PATIENT_IDS.lakshmi,
-        docType: "lab_report",
-        title: "Quarterly Glycemic & Lipid Panel",
-        fileName: "apollo_diagnostics_nov22.pdf",
-        recordedDate: "2026-11-22",
-        doctorOrLab: "Metropolis Diagnostics, Indiranagar",
-        summaryEn: "HbA1c has improved from 8.4% to 7.6% over 3 months, though still slightly above the 7.0% target. LDL cholesterol is elevated at 138 mg/dL, so the night statin dose remains essential.",
-        summaryLocal: "\u0C95\u0CB3\u0CC6\u0CA6 3 \u0CA4\u0CBF\u0C82\u0C97\u0CB3\u0CB2\u0CCD\u0CB2\u0CBF HbA1c 8.4% \u0CB0\u0CBF\u0C82\u0CA6 7.6% \u0C95\u0CCD\u0C95\u0CC6 \u0CB8\u0CC1\u0CA7\u0CBE\u0CB0\u0CBF\u0CB8\u0CBF\u0CA6\u0CC6, \u0C86\u0CA6\u0CB0\u0CC6 \u0C87\u0CA8\u0CCD\u0CA8\u0CC2 \u0C97\u0CC1\u0CB0\u0CBF \u0CAE\u0C9F\u0CCD\u0C9F\u0C95\u0CCD\u0C95\u0CBF\u0C82\u0CA4 \u0CB8\u0CCD\u0CB5\u0CB2\u0CCD\u0CAA \u0CB9\u0CC6\u0C9A\u0CCD\u0C9A\u0CBF\u0CA6\u0CC6. \u0C95\u0CCA\u0CB2\u0CC6\u0CB8\u0CCD\u0C9F\u0CCD\u0CB0\u0CBE\u0CB2\u0CCD 138 \u0C87\u0CB0\u0CC1\u0CB5\u0CC1\u0CA6\u0CB0\u0CBF\u0C82\u0CA6 \u0CB0\u0CBE\u0CA4\u0CCD\u0CB0\u0CBF\u0CAF \u0CAE\u0CBE\u0CA4\u0CCD\u0CB0\u0CC6 \u0CAC\u0CB9\u0CB3 \u0CAE\u0CC1\u0C96\u0CCD\u0CAF.",
-        flaggedMarkers: [
-          {
-            name: "HbA1c",
-            value: "7.6%",
-            referenceRange: "4.0% - 5.6% (Target <7.0%)",
-            status: "high",
-            simpleMeaningEn: "3-month average blood sugar is trending down nicely, keep meal timing steady.",
-            simpleMeaningLocal: "3 \u0CA4\u0CBF\u0C82\u0C97\u0CB3 \u0CB8\u0CB0\u0CBE\u0CB8\u0CB0\u0CBF \u0CB8\u0C95\u0CCD\u0C95\u0CB0\u0CC6 \u0CAA\u0CCD\u0CB0\u0CAE\u0CBE\u0CA3 \u0C95\u0CA1\u0CBF\u0CAE\u0CC6\u0CAF\u0CBE\u0C97\u0CC1\u0CA4\u0CCD\u0CA4\u0CBF\u0CA6\u0CC6, \u0C8A\u0C9F\u0CA6 \u0CB8\u0CAE\u0CAF\u0CB5\u0CA8\u0CCD\u0CA8\u0CC1 \u0CA8\u0CBF\u0CAF\u0CAE\u0CBF\u0CA4\u0CB5\u0CBE\u0C97\u0CBF \u0C87\u0C9F\u0CCD\u0C9F\u0CC1\u0C95\u0CCA\u0CB3\u0CCD\u0CB3\u0CBF."
-          },
-          {
-            name: "LDL Cholesterol",
-            value: "138 mg/dL",
-            referenceRange: "< 100 mg/dL",
-            status: "high",
-            simpleMeaningEn: "Bad cholesterol is above target; take Atorvastatin every night after dinner.",
-            simpleMeaningLocal: "\u0C95\u0CCA\u0CB2\u0CC6\u0CB8\u0CCD\u0C9F\u0CCD\u0CB0\u0CBE\u0CB2\u0CCD \u0CB8\u0CCD\u0CB5\u0CB2\u0CCD\u0CAA \u0CB9\u0CC6\u0C9A\u0CCD\u0C9A\u0CBE\u0C97\u0CBF\u0CA6\u0CC6; \u0CAA\u0CCD\u0CB0\u0CA4\u0CBF\u0CA6\u0CBF\u0CA8 \u0CB0\u0CBE\u0CA4\u0CCD\u0CB0\u0CBF \u0C8A\u0C9F\u0CA6 \u0CA8\u0C82\u0CA4\u0CB0 \u0C85\u0C9F\u0CCA\u0CB0\u0CCD\u0CB5\u0CBE\u0CB8\u0CCD\u0C9F\u0CBE\u0C9F\u0CBF\u0CA8\u0CCD \u0CAE\u0CBE\u0CA4\u0CCD\u0CB0\u0CC6 \u0CA4\u0CC6\u0C97\u0CC6\u0CA6\u0CC1\u0C95\u0CCA\u0CB3\u0CCD\u0CB3\u0CBF."
-          },
-          {
-            name: "Serum Creatinine",
-            value: "0.92 mg/dL",
-            referenceRange: "0.60 - 1.10 mg/dL",
-            status: "normal",
-            simpleMeaningEn: "Kidney filtration function is completely normal.",
-            simpleMeaningLocal: "\u0CAE\u0CC2\u0CA4\u0CCD\u0CB0\u0CAA\u0CBF\u0C82\u0CA1\u0CA6 \u0C95\u0CBE\u0CB0\u0CCD\u0CAF\u0C95\u0CCD\u0CB7\u0CAE\u0CA4\u0CC6 \u0CB8\u0C82\u0CAA\u0CC2\u0CB0\u0CCD\u0CA3\u0CB5\u0CBE\u0C97\u0CBF \u0CB8\u0CB9\u0C9C\u0CB5\u0CBE\u0C97\u0CBF\u0CA6\u0CC6."
-          }
-        ],
-        isVerified: true
-      },
-      {
-        id: "22222222-2222-4222-8222-222222222203",
-        patientId: SEED_PATIENT_IDS.lakshmi,
-        docType: "prescription",
-        title: "Follow-up Outpatient Prescription",
-        fileName: "rx_dr_sharma_nov24.jpg",
-        recordedDate: "2026-11-24",
-        doctorOrLab: "Dr. Priya Sharma, MD",
-        summaryEn: "Four daily medications across Morning, Afternoon, and Night compartments: Metformin 500mg (morning & night after food), Telmisartan 40mg (morning before food), Clopidogrel 75mg (afternoon after lunch), and Atorvastatin 20mg (night after dinner).",
-        summaryLocal: "\u0CA6\u0CBF\u0CA8\u0C95\u0CCD\u0C95\u0CC6 \u0CA8\u0CBE\u0CB2\u0CCD\u0C95\u0CC1 \u0CAE\u0CBE\u0CA4\u0CCD\u0CB0\u0CC6\u0C97\u0CB3\u0CC1: \u0CAC\u0CC6\u0CB3\u0C97\u0CCD\u0C97\u0CC6 \u0C8A\u0C9F\u0C95\u0CCD\u0C95\u0CC6 \u0CAE\u0CCA\u0CA6\u0CB2\u0CC1 \u0C9F\u0CC6\u0CB2\u0CCD\u0CAE\u0CBF\u0CB8\u0CBE\u0CB0\u0CCD\u0C9F\u0CA8\u0CCD, \u0CAC\u0CC6\u0CB3\u0C97\u0CCD\u0C97\u0CC6 \u0CAE\u0CA4\u0CCD\u0CA4\u0CC1 \u0CB0\u0CBE\u0CA4\u0CCD\u0CB0\u0CBF \u0C8A\u0C9F\u0CA6 \u0CA8\u0C82\u0CA4\u0CB0 \u0CAE\u0CC6\u0C9F\u0CCD\u200C\u0CAB\u0CBE\u0CB0\u0CCD\u0CAE\u0CBF\u0CA8\u0CCD, \u0CAE\u0CA7\u0CCD\u0CAF\u0CBE\u0CB9\u0CCD\u0CA8 \u0C8A\u0C9F\u0CA6 \u0CA8\u0C82\u0CA4\u0CB0 \u0C95\u0CCD\u0CB2\u0CCB\u0CAA\u0CBF\u0CA1\u0CCB\u0C97\u0CCD\u0CB0\u0CC6\u0CB2\u0CCD, \u0CAE\u0CA4\u0CCD\u0CA4\u0CC1 \u0CB0\u0CBE\u0CA4\u0CCD\u0CB0\u0CBF \u0C8A\u0C9F\u0CA6 \u0CA8\u0C82\u0CA4\u0CB0 \u0C85\u0C9F\u0CCA\u0CB0\u0CCD\u0CB5\u0CBE\u0CB8\u0CCD\u0C9F\u0CBE\u0C9F\u0CBF\u0CA8\u0CCD.",
+        title: "Outpatient Gynaecology Consultation Note",
+        fileName: "tss_sirsi_opd_note.pdf",
+        recordedDate: "2026-11-11",
+        doctorOrLab: "Dr. Sharada M. \xB7 Shripad Hegde Kadave Institute, Sirsi",
+        hospitalName: "Shripad Hegde Kadave Institute of Medical Sciences, Sirsi",
+        registrationNo: "P20261111031",
+        patientNameOnDoc: "Spandana",
+        patientAgeOnDoc: "19Y",
+        summaryEn: "Evaluated in outpatient gynaecology clinic for heavy menstrual flow and mild fatigue. Advised short-course hemostatic therapy, iron supplementation, and vitamin support. Upload the latest clinic prescription photo to activate the full daily medicine timetable.",
+        summaryLocal: "\u0CB9\u0CCA\u0CB0\u0CB0\u0CCB\u0C97\u0CBF \u0CB5\u0CBF\u0CAD\u0CBE\u0C97\u0CA6\u0CB2\u0CCD\u0CB2\u0CBF \u0CA4\u0CAA\u0CBE\u0CB8\u0CA3\u0CC6 \u0CA8\u0CA1\u0CC6\u0CB8\u0CB2\u0CBE\u0C97\u0CBF\u0CA6\u0CC6. \u0CB0\u0C95\u0CCD\u0CA4\u0CB9\u0CC0\u0CA8\u0CA4\u0CC6 \u0CA4\u0CA1\u0CC6\u0C97\u0C9F\u0CCD\u0C9F\u0CB2\u0CC1 \u0C95\u0CAC\u0CCD\u0CAC\u0CBF\u0CA3\u0CBE\u0C82\u0CB6 \u0CAE\u0CA4\u0CCD\u0CA4\u0CC1 \u0CB5\u0CBF\u0C9F\u0CAE\u0CBF\u0CA8\u0CCD \u0CAE\u0CBE\u0CA4\u0CCD\u0CB0\u0CC6\u0C97\u0CB3\u0CA8\u0CCD\u0CA8\u0CC1 \u0CB8\u0CB2\u0CB9\u0CC6 \u0CAE\u0CBE\u0CA1\u0CB2\u0CBE\u0C97\u0CBF\u0CA6\u0CC6. \u0CA6\u0CC8\u0CA8\u0C82\u0CA6\u0CBF\u0CA8 \u0C94\u0CB7\u0CA7\u0CBF \u0CB5\u0CC7\u0CB3\u0CBE\u0CAA\u0C9F\u0CCD\u0C9F\u0CBF\u0CAF\u0CA8\u0CCD\u0CA8\u0CC1 \u0CA8\u0CB5\u0CC0\u0C95\u0CB0\u0CBF\u0CB8\u0CB2\u0CC1 \u0CB9\u0CCA\u0CB8 \u0CAA\u0CCD\u0CB0\u0CBF\u0CB8\u0CCD\u0C95\u0CCD\u0CB0\u0CBF\u0CAA\u0CCD\u0CB7\u0CA8\u0CCD \u0CAB\u0CCB\u0C9F\u0CCB \u0C85\u0CAA\u0CCD\u200C\u0CB2\u0CCB\u0CA1\u0CCD \u0CAE\u0CBE\u0CA1\u0CBF.",
         flaggedMarkers: [],
         isVerified: true
       },
       {
-        id: "22222222-2222-4222-8222-222222222204",
-        patientId: SEED_PATIENT_IDS.ramesh,
+        id: "22222222-2222-4222-8222-222222222202",
+        patientId: SEED_PATIENT_IDS.spandana,
         docType: "lab_report",
-        title: "Renal & Blood Pressure Review",
-        fileName: "ramesh_renal_panel_nov20.pdf",
-        recordedDate: "2026-11-20",
-        doctorOrLab: "SRL Diagnostics, Pune",
-        summaryEn: "Serum creatinine is mildly elevated at 1.45 mg/dL and potassium is at the upper limit (5.0 mEq/L). Continue low-potassium diet and morning antihypertensive dose.",
-        summaryLocal: "\u0915\u094D\u0930\u093F\u090F\u091F\u093F\u0928\u093F\u0928 1.45 mg/dL \u0925\u094B\u0921\u093C\u093E \u092C\u0922\u093C\u093E \u0939\u0941\u0906 \u0939\u0948 \u0914\u0930 \u092A\u094B\u091F\u0947\u0936\u093F\u092F\u092E \u0938\u093E\u092E\u093E\u0928\u094D\u092F \u0938\u0940\u092E\u093E \u0915\u0947 \u090A\u092A\u0930\u0940 \u0938\u094D\u0924\u0930 \u092A\u0930 \u0939\u0948\u0964 \u0915\u092E \u0928\u092E\u0915 \u0914\u0930 \u0915\u092E \u092A\u094B\u091F\u0947\u0936\u093F\u092F\u092E \u0935\u093E\u0932\u093E \u092D\u094B\u091C\u0928 \u0932\u0947\u0902 \u0924\u0925\u093E \u0938\u0941\u092C\u0939 \u0915\u0940 \u092C\u0940\u092A\u0940 \u0915\u0940 \u0926\u0935\u093E \u0938\u092E\u092F \u092A\u0930 \u0932\u0947\u0902\u0964",
+        title: "Complete Blood Count & Iron Screening",
+        fileName: "tss_sirsi_cbc_panel.pdf",
+        recordedDate: "2026-11-10",
+        doctorOrLab: "TSS Diagnostics & Pathology, Sirsi",
+        hospitalName: "Shripad Hegde Kadave Institute of Medical Sciences, Sirsi",
+        registrationNo: "P20261111031",
+        patientNameOnDoc: "SPANDANA N",
+        patientAgeOnDoc: "19Y",
+        summaryEn: "Hemoglobin is mildly below normal at 10.1 g/dL and serum ferritin is borderline low at 14.0 ng/mL, indicating mild iron-deficiency anemia. Platelet count and WBC count are normal.",
+        summaryLocal: "\u0CB9\u0CBF\u0CAE\u0CCB\u0C97\u0CCD\u0CB2\u0CCB\u0CAC\u0CBF\u0CA8\u0CCD 10.1 g/dL \u0C87\u0CA6\u0CCD\u0CA6\u0CC1 \u0CB8\u0CCD\u0CB5\u0CB2\u0CCD\u0CAA \u0C95\u0CA1\u0CBF\u0CAE\u0CC6\u0CAF\u0CBE\u0C97\u0CBF\u0CA6\u0CC6 \u0CAE\u0CA4\u0CCD\u0CA4\u0CC1 \u0CAB\u0CC6\u0CB0\u0CBF\u0C9F\u0CBF\u0CA8\u0CCD \u0C95\u0CC2\u0CA1 \u0CB8\u0CCD\u0CB5\u0CB2\u0CCD\u0CAA \u0C95\u0CA1\u0CBF\u0CAE\u0CC6 \u0C87\u0CA6\u0CC6. \u0CAA\u0CCD\u0CB2\u0CC7\u0C9F\u0CCD\u200C\u0CB2\u0CC6\u0C9F\u0CCD \u0CAE\u0CA4\u0CCD\u0CA4\u0CC1 \u0CAC\u0CBF\u0CB3\u0CBF \u0CB0\u0C95\u0CCD\u0CA4 \u0C95\u0CA3\u0C97\u0CB3 \u0CAA\u0CCD\u0CB0\u0CAE\u0CBE\u0CA3 \u0CB8\u0CB9\u0C9C\u0CB5\u0CBE\u0C97\u0CBF\u0CA6\u0CC6.",
         flaggedMarkers: [
           {
-            name: "Serum Creatinine",
-            value: "1.45 mg/dL",
-            referenceRange: "0.70 - 1.25 mg/dL",
+            name: "Hemoglobin (Hb)",
+            value: "10.1 g/dL",
+            referenceRange: "12.0 - 15.5 g/dL",
             status: "borderline",
-            simpleMeaningEn: "Mild kidney strain; stay hydrated as advised and avoid painkillers.",
-            simpleMeaningLocal: "\u0915\u093F\u0921\u0928\u0940 \u092A\u0930 \u0939\u0932\u094D\u0915\u093E \u0926\u092C\u093E\u0935 \u0939\u0948; \u0921\u0949\u0915\u094D\u091F\u0930 \u0915\u0940 \u0938\u0932\u093E\u0939 \u0905\u0928\u0941\u0938\u093E\u0930 \u092A\u093E\u0928\u0940 \u092A\u093F\u090F\u0902 \u0914\u0930 \u092C\u093F\u0928\u093E \u092A\u0942\u091B\u0947 \u0926\u0930\u094D\u0926 \u0915\u0940 \u0917\u094B\u0932\u0940 \u0928 \u0932\u0947\u0902\u0964"
+            simpleMeaningEn: "Mildly low hemoglobin; regular iron supplementation helps restore levels.",
+            simpleMeaningLocal: "\u0CB9\u0CBF\u0CAE\u0CCB\u0C97\u0CCD\u0CB2\u0CCB\u0CAC\u0CBF\u0CA8\u0CCD \u0CB8\u0CCD\u0CB5\u0CB2\u0CCD\u0CAA \u0C95\u0CA1\u0CBF\u0CAE\u0CC6\u0CAF\u0CBF\u0CA6\u0CC6; \u0CA8\u0CBF\u0CAF\u0CAE\u0CBF\u0CA4 \u0C95\u0CAC\u0CCD\u0CAC\u0CBF\u0CA3\u0CBE\u0C82\u0CB6\u0CA6 \u0CAE\u0CBE\u0CA4\u0CCD\u0CB0\u0CC6 \u0CA4\u0CC6\u0C97\u0CC6\u0CA6\u0CC1\u0C95\u0CCA\u0CB3\u0CCD\u0CB3\u0CC1\u0CB5\u0CC1\u0CA6\u0CB0\u0CBF\u0C82\u0CA6 \u0CB8\u0CC1\u0CA7\u0CBE\u0CB0\u0CBF\u0CB8\u0CC1\u0CA4\u0CCD\u0CA4\u0CA6\u0CC6."
           },
           {
-            name: "Serum Potassium",
-            value: "5.0 mEq/L",
-            referenceRange: "3.5 - 5.1 mEq/L",
+            name: "Serum Ferritin",
+            value: "14.0 ng/mL",
+            referenceRange: "15.0 - 150.0 ng/mL",
+            status: "borderline",
+            simpleMeaningEn: "Iron stores are slightly low; take prescribed evening iron tablet consistently.",
+            simpleMeaningLocal: "\u0CA6\u0CC7\u0CB9\u0CA6\u0CB2\u0CCD\u0CB2\u0CBF \u0C95\u0CAC\u0CCD\u0CAC\u0CBF\u0CA3\u0CBE\u0C82\u0CB6\u0CA6 \u0CB8\u0C82\u0C97\u0CCD\u0CB0\u0CB9 \u0CB8\u0CCD\u0CB5\u0CB2\u0CCD\u0CAA \u0C95\u0CA1\u0CBF\u0CAE\u0CC6\u0CAF\u0CBF\u0CA6\u0CC6; \u0CB0\u0CBE\u0CA4\u0CCD\u0CB0\u0CBF \u0CA8\u0CBF\u0CAF\u0CAE\u0CBF\u0CA4\u0CB5\u0CBE\u0C97\u0CBF \u0CAE\u0CBE\u0CA4\u0CCD\u0CB0\u0CC6 \u0CA4\u0CC6\u0C97\u0CC6\u0CA6\u0CC1\u0C95\u0CCA\u0CB3\u0CCD\u0CB3\u0CBF."
+          },
+          {
+            name: "Platelet Count",
+            value: "2.45 Lakh/cumm",
+            referenceRange: "1.50 - 4.10 Lakh/cumm",
             status: "normal",
-            simpleMeaningEn: "Within normal limit, avoid excess coconut water or bananas.",
-            simpleMeaningLocal: "\u0938\u0940\u092E\u093E \u0915\u0947 \u092D\u0940\u0924\u0930 \u0939\u0948, \u0928\u093E\u0930\u093F\u092F\u0932 \u092A\u093E\u0928\u0940 \u0914\u0930 \u0915\u0947\u0932\u093E \u0938\u0940\u092E\u093F\u0924 \u092E\u093E\u0924\u094D\u0930\u093E \u092E\u0947\u0902 \u0932\u0947\u0902\u0964"
+            simpleMeaningEn: "Platelet count is completely within the healthy normal range.",
+            simpleMeaningLocal: "\u0CAA\u0CCD\u0CB2\u0CC7\u0C9F\u0CCD\u200C\u0CB2\u0CC6\u0C9F\u0CCD \u0CAA\u0CCD\u0CB0\u0CAE\u0CBE\u0CA3 \u0CB8\u0C82\u0CAA\u0CC2\u0CB0\u0CCD\u0CA3\u0CB5\u0CBE\u0C97\u0CBF \u0CB8\u0CB9\u0C9C\u0CB5\u0CBE\u0C97\u0CBF\u0CA6\u0CC6."
           }
         ],
         isVerified: true
@@ -168,136 +106,24 @@ function createInitialClinicalState() {
     medications: [
       {
         id: "33333333-3333-4333-8333-333333333301",
-        patientId: SEED_PATIENT_IDS.lakshmi,
-        documentId: "22222222-2222-4222-8222-222222222203",
-        name: "Telmisartan 40 mg",
-        dosage: "1 tablet",
-        slot: "morning",
-        mealTiming: "before_food",
-        durationDays: 60,
-        purposeSimple: "Controls morning blood pressure and protects the heart",
-        isActive: true
-      },
-      {
-        id: "33333333-3333-4333-8333-333333333302",
-        patientId: SEED_PATIENT_IDS.lakshmi,
-        documentId: "22222222-2222-4222-8222-222222222203",
-        name: "Metformin SR 500 mg",
-        dosage: "1 tablet",
-        slot: "morning",
-        mealTiming: "after_food",
-        durationDays: 60,
-        purposeSimple: "Keeps daily blood sugar levels steady",
-        isActive: true
-      },
-      {
-        id: "33333333-3333-4333-8333-333333333303",
-        patientId: SEED_PATIENT_IDS.lakshmi,
-        documentId: "22222222-2222-4222-8222-222222222203",
-        name: "Clopidogrel 75 mg",
-        dosage: "1 tablet",
-        slot: "afternoon",
-        mealTiming: "after_food",
-        durationDays: 90,
-        purposeSimple: "Keeps blood flowing smoothly after cardiac procedure",
-        isActive: true
-      },
-      {
-        id: "33333333-3333-4333-8333-333333333304",
-        patientId: SEED_PATIENT_IDS.lakshmi,
-        documentId: "22222222-2222-4222-8222-222222222203",
-        name: "Atorvastatin 20 mg",
-        dosage: "1 tablet",
-        slot: "night",
-        mealTiming: "after_food",
-        durationDays: 60,
-        purposeSimple: "Lowers LDL cholesterol overnight",
-        isActive: true
-      },
-      {
-        id: "33333333-3333-4333-8333-333333333305",
-        patientId: SEED_PATIENT_IDS.lakshmi,
-        documentId: "22222222-2222-4222-8222-222222222203",
-        name: "Metformin SR 500 mg",
-        dosage: "1 tablet",
-        slot: "night",
-        mealTiming: "after_food",
-        durationDays: 60,
-        purposeSimple: "Overnight blood sugar control",
-        isActive: true
-      },
-      {
-        id: "33333333-3333-4333-8333-333333333306",
-        patientId: SEED_PATIENT_IDS.ramesh,
-        documentId: "22222222-2222-4222-8222-222222222204",
-        name: "Amlodipine 5 mg",
+        patientId: SEED_PATIENT_IDS.spandana,
+        documentId: "22222222-2222-4222-8222-222222222201",
+        name: "T. Folic Acid 5 mg (Baseline)",
         dosage: "1 tablet",
         slot: "morning",
         mealTiming: "after_food",
         durationDays: 30,
-        purposeSimple: "Blood pressure control",
-        isActive: true
-      },
-      {
-        id: "33333333-3333-4333-8333-333333333307",
-        patientId: SEED_PATIENT_IDS.ramesh,
-        documentId: "22222222-2222-4222-8222-222222222204",
-        name: "Sodium Bicarbonate 500 mg",
-        dosage: "1 tablet",
-        slot: "night",
-        mealTiming: "after_food",
-        durationDays: 30,
-        purposeSimple: "Supports kidney acid-base balance",
+        purposeSimple: "Baseline blood & nutritional support prior to prescription upload",
         isActive: true
       }
     ],
     adherenceLogs: [
       {
         id: "44444444-4444-4444-8444-444444444401",
-        patientId: SEED_PATIENT_IDS.lakshmi,
+        patientId: SEED_PATIENT_IDS.spandana,
         doseDate: today,
         slot: "morning",
-        scheduledTime: "08:00",
-        takenAt: `${today}T08:07:14+05:30`,
-        status: "taken",
-        source: "esp32_reed"
-      },
-      {
-        id: "44444444-4444-4444-8444-444444444402",
-        patientId: SEED_PATIENT_IDS.lakshmi,
-        doseDate: today,
-        slot: "afternoon",
-        scheduledTime: "13:00",
-        takenAt: null,
-        status: "pending",
-        source: "scheduled"
-      },
-      {
-        id: "44444444-4444-4444-8444-444444444403",
-        patientId: SEED_PATIENT_IDS.lakshmi,
-        doseDate: today,
-        slot: "night",
-        scheduledTime: "20:00",
-        takenAt: null,
-        status: "pending",
-        source: "scheduled"
-      },
-      {
-        id: "44444444-4444-4444-8444-444444444404",
-        patientId: SEED_PATIENT_IDS.ramesh,
-        doseDate: today,
-        slot: "morning",
-        scheduledTime: "07:30",
-        takenAt: `${today}T07:41:02+05:30`,
-        status: "taken",
-        source: "esp32_reed"
-      },
-      {
-        id: "44444444-4444-4444-8444-444444444405",
-        patientId: SEED_PATIENT_IDS.ramesh,
-        doseDate: today,
-        slot: "night",
-        scheduledTime: "20:30",
+        scheduledTime: "08:30",
         takenAt: null,
         status: "pending",
         source: "scheduled"
@@ -306,54 +132,30 @@ function createInitialClinicalState() {
     alerts: [
       {
         id: "55555555-5555-4555-8555-555555555501",
-        patientId: SEED_PATIENT_IDS.lakshmi,
+        patientId: SEED_PATIENT_IDS.spandana,
         alertType: "critical_lab",
-        title: "LDL Cholesterol Above Target",
-        message: "Quarterly panel recorded LDL at 138 mg/dL (Target <100). Verify night Atorvastatin lid opening.",
-        createdAt: "2026-11-22T10:30:00+05:30",
-        isRead: false
-      },
-      {
-        id: "55555555-5555-4555-8555-555555555502",
-        patientId: SEED_PATIENT_IDS.ramesh,
-        alertType: "missed_dose",
-        title: "Previous Night Lid Not Opened",
-        message: "Pillbox-002 night compartment did not detect a reed-switch opening within the 45-minute grace window.",
-        createdAt: "2026-11-26T21:18:00+05:30",
+        title: "Hemoglobin Below Target (10.1 g/dL)",
+        message: "Baseline CBC recorded mild iron deficiency. Upload and verify the clinic prescription photo to activate the full regimen.",
+        createdAt: "2026-11-11T10:30:00+05:30",
         isRead: false
       }
     ],
     biomarkerTrends: {
-      [SEED_PATIENT_IDS.lakshmi]: [
-        { month: "Aug", hba1c: 8.4, systolicBp: 146, ldl: 158 },
-        { month: "Sep", hba1c: 8.1, systolicBp: 140, ldl: 151 },
-        { month: "Oct", hba1c: 7.8, systolicBp: 134, ldl: 144 },
-        { month: "Nov", hba1c: 7.6, systolicBp: 132, ldl: 138 }
-      ],
-      [SEED_PATIENT_IDS.ramesh]: [
-        { month: "Aug", hba1c: 6.4, systolicBp: 152, ldl: 122 },
-        { month: "Sep", hba1c: 6.3, systolicBp: 144, ldl: 118 },
-        { month: "Oct", hba1c: 6.2, systolicBp: 138, ldl: 112 },
-        { month: "Nov", hba1c: 6.2, systolicBp: 134, ldl: 109 }
+      [SEED_PATIENT_IDS.spandana]: [
+        { month: "Aug", hba1c: 9.4, systolicBp: 112, ldl: 82 },
+        { month: "Sep", hba1c: 9.7, systolicBp: 114, ldl: 84 },
+        { month: "Oct", hba1c: 9.9, systolicBp: 114, ldl: 85 },
+        { month: "Nov", hba1c: 10.1, systolicBp: 116, ldl: 86 }
       ]
     },
     weeklyAdherence: {
-      [SEED_PATIENT_IDS.lakshmi]: [
+      [SEED_PATIENT_IDS.spandana]: [
         { day: "Mon", rate: 100 },
         { day: "Tue", rate: 100 },
-        { day: "Wed", rate: 67 },
-        { day: "Thu", rate: 100 },
-        { day: "Fri", rate: 100 },
-        { day: "Sat", rate: 67 },
-        { day: "Sun", rate: 100 }
-      ],
-      [SEED_PATIENT_IDS.ramesh]: [
-        { day: "Mon", rate: 100 },
-        { day: "Tue", rate: 50 },
         { day: "Wed", rate: 100 },
         { day: "Thu", rate: 100 },
         { day: "Fri", rate: 100 },
-        { day: "Sat", rate: 50 },
+        { day: "Sat", rate: 100 },
         { day: "Sun", rate: 100 }
       ]
     }
@@ -528,14 +330,125 @@ async function initAndSyncSupabase() {
       );
       return { ok: true, detail: "Seeded initial clinical records into Supabase" };
     }
+    for (const removedId of LEGACY_REMOVED_PATIENT_IDS) {
+      if (existingPatients.some((p) => p.id === removedId)) {
+        await Promise.all([
+          supabaseAdmin.from("care_alerts").delete().eq("patient_id", removedId),
+          supabaseAdmin.from("adherence_logs").delete().eq("patient_id", removedId),
+          supabaseAdmin.from("medications").delete().eq("patient_id", removedId),
+          supabaseAdmin.from("vault_documents").delete().eq("patient_id", removedId)
+        ]);
+        await supabaseAdmin.from("patients").delete().eq("id", removedId);
+      }
+    }
+    const filteredPatients = existingPatients.filter(
+      (p) => !LEGACY_REMOVED_PATIENT_IDS.includes(p.id)
+    );
+    const seedDefaults = createInitialClinicalState();
+    const spandanaSeed = seedDefaults.patients[0];
+    const primaryDbPatient = filteredPatients.find((p) => p.id === SEED_PATIENT_IDS.spandana);
+    if (primaryDbPatient && primaryDbPatient.full_name === "Lakshmi Devi") {
+      await supabaseAdmin.from("patients").update({
+        full_name: spandanaSeed.fullName,
+        age: spandanaSeed.age,
+        preferred_language: spandanaSeed.preferredLanguage,
+        morning_time: `${spandanaSeed.slotTimes.morning}:00`,
+        afternoon_time: `${spandanaSeed.slotTimes.afternoon}:00`,
+        night_time: `${spandanaSeed.slotTimes.night}:00`
+      }).eq("id", SEED_PATIENT_IDS.spandana);
+      primaryDbPatient.full_name = spandanaSeed.fullName;
+      primaryDbPatient.age = spandanaSeed.age;
+      primaryDbPatient.preferred_language = spandanaSeed.preferredLanguage;
+      primaryDbPatient.morning_time = `${spandanaSeed.slotTimes.morning}:00`;
+      primaryDbPatient.afternoon_time = `${spandanaSeed.slotTimes.afternoon}:00`;
+      primaryDbPatient.night_time = `${spandanaSeed.slotTimes.night}:00`;
+      const oldSeedDocIds = [
+        "22222222-2222-4222-8222-222222222201",
+        "22222222-2222-4222-8222-222222222202",
+        "22222222-2222-4222-8222-222222222203"
+      ];
+      const oldSeedMedIds = [
+        "33333333-3333-4333-8333-333333333301",
+        "33333333-3333-4333-8333-333333333302",
+        "33333333-3333-4333-8333-333333333303",
+        "33333333-3333-4333-8333-333333333304",
+        "33333333-3333-4333-8333-333333333305"
+      ];
+      await Promise.all([
+        supabaseAdmin.from("medications").delete().in("id", oldSeedMedIds),
+        supabaseAdmin.from("vault_documents").delete().in("id", oldSeedDocIds),
+        supabaseAdmin.from("care_alerts").delete().eq("id", "55555555-5555-4555-8555-555555555501"),
+        supabaseAdmin.from("adherence_logs").delete().eq("patient_id", SEED_PATIENT_IDS.spandana).in("id", [
+          "44444444-4444-4444-8444-444444444401",
+          "44444444-4444-4444-8444-444444444402",
+          "44444444-4444-4444-8444-444444444403"
+        ])
+      ]);
+      await supabaseAdmin.from("vault_documents").insert(
+        seedDefaults.documents.map((d) => ({
+          id: d.id,
+          patient_id: d.patientId,
+          doc_type: d.docType,
+          file_path: `${d.patientId}/${d.fileName}`,
+          plain_summary_en: d.summaryEn,
+          plain_summary_local: d.summaryLocal,
+          flagged_markers: d.flaggedMarkers,
+          extracted_raw: {
+            title: d.title,
+            doctorOrLab: d.doctorOrLab,
+            fileName: d.fileName,
+            hospitalName: d.hospitalName,
+            registrationNo: d.registrationNo,
+            patientNameOnDoc: d.patientNameOnDoc,
+            patientAgeOnDoc: d.patientAgeOnDoc
+          },
+          is_verified: d.isVerified,
+          recorded_date: d.recordedDate
+        }))
+      );
+      await supabaseAdmin.from("medications").insert(
+        seedDefaults.medications.map((m) => ({
+          id: m.id,
+          patient_id: m.patientId,
+          document_id: m.documentId,
+          name: m.name,
+          dosage: m.dosage,
+          slot: m.slot,
+          meal_timing: m.mealTiming,
+          duration_days: m.durationDays,
+          is_active: m.isActive
+        }))
+      );
+      await supabaseAdmin.from("adherence_logs").insert(
+        seedDefaults.adherenceLogs.map((l) => ({
+          id: l.id,
+          patient_id: l.patientId,
+          dose_date: l.doseDate,
+          slot: l.slot,
+          scheduled_at: `${l.doseDate}T${l.scheduledTime}:00+05:30`,
+          taken_at: l.takenAt,
+          status: l.status,
+          source: l.source
+        }))
+      );
+      await supabaseAdmin.from("care_alerts").insert(
+        seedDefaults.alerts.map((a) => ({
+          id: a.id,
+          patient_id: a.patientId,
+          alert_type: a.alertType,
+          message: `${a.title}: ${a.message}`,
+          is_read: a.isRead,
+          created_at: a.createdAt
+        }))
+      );
+    }
     const [{ data: dbDocs }, { data: dbMeds }, { data: dbLogs }, { data: dbAlerts }] = await Promise.all([
       supabaseAdmin.from("vault_documents").select("*").order("recorded_date", { ascending: false }),
       supabaseAdmin.from("medications").select("*"),
       supabaseAdmin.from("adherence_logs").select("*"),
       supabaseAdmin.from("care_alerts").select("*").order("created_at", { ascending: false })
     ]);
-    const seedDefaults = createInitialClinicalState();
-    state.patients = existingPatients.map((row) => {
+    state.patients = filteredPatients.map((row) => {
       const fallback = seedDefaults.patients.find((p) => p.id === row.id) ?? seedDefaults.patients[0];
       return {
         ...fallback,
@@ -545,33 +458,56 @@ async function initAndSyncSupabase() {
         preferredLanguage: isValidLanguage(row.preferred_language) ? row.preferred_language : fallback.preferredLanguage,
         deviceId: row.device_id ?? fallback.deviceId,
         slotTimes: {
-          morning: String(row.morning_time || "08:00").slice(0, 5),
-          afternoon: String(row.afternoon_time || "13:00").slice(0, 5),
-          night: String(row.night_time || "20:00").slice(0, 5)
-        }
+          morning: String(row.morning_time || "08:30").slice(0, 5),
+          afternoon: String(row.afternoon_time || "13:30").slice(0, 5),
+          night: String(row.night_time || "20:30").slice(0, 5)
+        },
+        lidState: row.lid_state === "open" || row.lid_state === "closed" ? row.lid_state : null,
+        lastSeenAt: row.last_seen_at ?? null,
+        lastEventSlot: isValidSlot(row.last_event_slot) ? row.last_event_slot : null,
+        lastEventType: row.last_event_type === "opened" || row.last_event_type === "closed" || row.last_event_type === "heartbeat" ? row.last_event_type : null
       };
     });
     if (dbDocs && dbDocs.length > 0) {
-      state.documents = dbDocs.map((d) => {
+      const hydratedDocs = [];
+      for (const d of dbDocs) {
+        if (LEGACY_REMOVED_PATIENT_IDS.includes(d.patient_id)) continue;
         const meta = d.extracted_raw ?? {};
         const fallback = seedDefaults.documents.find((s) => s.id === d.id);
-        return {
+        let previewUrl = typeof meta.previewDataUrl === "string" ? meta.previewDataUrl : void 0;
+        if (!previewUrl && meta.hasUploadedScan && d.file_path && supabaseAdmin) {
+          try {
+            const { data: signed } = await supabaseAdmin.storage.from("health-vault").createSignedUrl(String(d.file_path), 86400);
+            if (signed?.signedUrl) {
+              previewUrl = signed.signedUrl;
+            }
+          } catch {
+          }
+        }
+        hydratedDocs.push({
           id: d.id,
           patientId: d.patient_id,
           docType: d.doc_type,
-          title: meta.title || fallback?.title || `${d.doc_type} Record`,
-          fileName: meta.fileName || String(d.file_path).split("/").pop() || "document",
+          title: String(meta.title || fallback?.title || `${d.doc_type} Record`),
+          fileName: String(meta.fileName || String(d.file_path).split("/").pop() || "document"),
           recordedDate: d.recorded_date,
-          doctorOrLab: meta.doctorOrLab || fallback?.doctorOrLab || "Health Vault",
+          doctorOrLab: String(meta.doctorOrLab || fallback?.doctorOrLab || "Health Vault"),
           summaryEn: d.plain_summary_en || "",
           summaryLocal: d.plain_summary_local || "",
           flaggedMarkers: Array.isArray(d.flagged_markers) ? d.flagged_markers : [],
-          isVerified: Boolean(d.is_verified)
-        };
-      });
+          isVerified: Boolean(d.is_verified),
+          previewDataUrl: previewUrl,
+          hospitalName: typeof meta.hospitalName === "string" ? meta.hospitalName : fallback?.hospitalName,
+          registrationNo: typeof meta.registrationNo === "string" ? meta.registrationNo : fallback?.registrationNo,
+          patientNameOnDoc: typeof meta.patientNameOnDoc === "string" ? meta.patientNameOnDoc : fallback?.patientNameOnDoc,
+          patientAgeOnDoc: typeof meta.patientAgeOnDoc === "string" ? meta.patientAgeOnDoc : fallback?.patientAgeOnDoc,
+          prescriptionRows: Array.isArray(meta.prescriptionRows) ? meta.prescriptionRows : void 0
+        });
+      }
+      state.documents = hydratedDocs;
     }
     if (dbMeds && dbMeds.length > 0) {
-      state.medications = dbMeds.map((m) => {
+      state.medications = dbMeds.filter((m) => !LEGACY_REMOVED_PATIENT_IDS.includes(m.patient_id)).map((m) => {
         const fallback = seedDefaults.medications.find((s) => s.id === m.id);
         return {
           id: m.id,
@@ -588,19 +524,19 @@ async function initAndSyncSupabase() {
       });
     }
     if (dbLogs && dbLogs.length > 0) {
-      state.adherenceLogs = dbLogs.map((l) => ({
+      state.adherenceLogs = dbLogs.filter((l) => !LEGACY_REMOVED_PATIENT_IDS.includes(l.patient_id)).map((l) => ({
         id: l.id,
         patientId: l.patient_id,
         doseDate: l.dose_date,
         slot: isValidSlot(l.slot) ? l.slot : "morning",
-        scheduledTime: String(l.scheduled_at || "").slice(11, 16) || "08:00",
+        scheduledTime: String(l.scheduled_at || "").slice(11, 16) || "08:30",
         takenAt: l.taken_at,
         status: l.status,
         source: l.source ?? "scheduled"
       }));
     }
     if (dbAlerts && dbAlerts.length > 0) {
-      state.alerts = dbAlerts.map((a) => {
+      state.alerts = dbAlerts.filter((a) => !LEGACY_REMOVED_PATIENT_IDS.includes(a.patient_id)).map((a) => {
         const rawMsg = String(a.message || "");
         const colonIdx = rawMsg.indexOf(": ");
         const title = colonIdx > 0 && colonIdx < 60 ? rawMsg.slice(0, colonIdx) : a.alert_type === "critical_lab" ? "Lab Marker Alert" : "Care Alert";
@@ -616,9 +552,24 @@ async function initAndSyncSupabase() {
         };
       });
     }
-    if (!state.biomarkerTrends[SEED_PATIENT_IDS.lakshmi]) {
-      state.biomarkerTrends = seedDefaults.biomarkerTrends;
-      state.weeklyAdherence = seedDefaults.weeklyAdherence;
+    for (const pat of state.patients) {
+      const latestVerifiedRx = state.documents.find(
+        (d) => d.patientId === pat.id && d.docType === "prescription" && d.isVerified
+      );
+      if (latestVerifiedRx) {
+        if (latestVerifiedRx.doctorOrLab) pat.attendingDoctor = latestVerifiedRx.doctorOrLab;
+        if (latestVerifiedRx.hospitalName) {
+          pat.attendingHospital = latestVerifiedRx.hospitalName;
+          pat.conditionSummary = `Active Rx \xB7 ${latestVerifiedRx.hospitalName.split(",")[0]}`;
+        }
+        if (latestVerifiedRx.recordedDate) pat.lastDischargeDate = latestVerifiedRx.recordedDate;
+      }
+      if (!state.biomarkerTrends[pat.id]) {
+        state.biomarkerTrends[pat.id] = seedDefaults.biomarkerTrends[SEED_PATIENT_IDS.spandana];
+      }
+      if (!state.weeklyAdherence[pat.id]) {
+        state.weeklyAdherence[pat.id] = seedDefaults.weeklyAdherence[SEED_PATIENT_IDS.spandana];
+      }
     }
     return { ok: true, detail: `Hydrated ${state.patients.length} patients from Supabase` };
   } catch (err) {
@@ -628,11 +579,33 @@ async function initAndSyncSupabase() {
 async function syncExternalSupabaseUpdates() {
   if (!supabaseAdmin) return;
   try {
-    const [{ data: dbLogs, error: lErr }, { data: dbAlerts, error: aErr }] = await Promise.all([
+    const [
+      { data: dbLogs, error: lErr },
+      { data: dbAlerts, error: aErr },
+      { data: dbPatients, error: pErr }
+    ] = await Promise.all([
       supabaseAdmin.from("adherence_logs").select("*"),
-      supabaseAdmin.from("care_alerts").select("*").order("created_at", { ascending: false })
+      supabaseAdmin.from("care_alerts").select("*").order("created_at", { ascending: false }),
+      supabaseAdmin.from("patients").select("id, lid_state, last_seen_at, last_event_slot, last_event_type")
     ]);
     let changed = false;
+    if (!pErr && dbPatients) {
+      for (const row of dbPatients) {
+        const target = state.patients.find((p) => p.id === row.id);
+        if (!target) continue;
+        const nextLid = row.lid_state === "open" || row.lid_state === "closed" ? row.lid_state : null;
+        const nextSeen = row.last_seen_at ?? null;
+        const nextSlot = isValidSlot(row.last_event_slot) ? row.last_event_slot : null;
+        const nextType = row.last_event_type === "opened" || row.last_event_type === "closed" || row.last_event_type === "heartbeat" ? row.last_event_type : null;
+        if (target.lidState !== nextLid || target.lastSeenAt !== nextSeen || target.lastEventSlot !== nextSlot || target.lastEventType !== nextType) {
+          target.lidState = nextLid;
+          target.lastSeenAt = nextSeen;
+          target.lastEventSlot = nextSlot;
+          target.lastEventType = nextType;
+          changed = true;
+        }
+      }
+    }
     if (!lErr && dbLogs) {
       const mappedLogs = dbLogs.map((l) => {
         const patient = state.patients.find((p) => p.id === l.patient_id);
@@ -821,22 +794,22 @@ data: ${JSON.stringify({ ts: Date.now() })}
     const newPatient = {
       id,
       fullName: fullName.trim(),
-      age: Number(age) > 0 ? Number(age) : 65,
+      age: Number(age) > 0 ? Number(age) : 35,
       gender: String(gender || "Female"),
-      conditionSummary: String(conditionSummary || "Post-Discharge Recovery"),
+      conditionSummary: String(conditionSummary || "Outpatient Care"),
       preferredLanguage: lang,
-      avatarUrl: String(gender).toLowerCase() === "male" ? "/src/assets/images/patient_ramesh_avatar_1795849523946.jpg" : "/src/assets/images/patient_lakshmi_avatar_1795849523015.jpg",
-      attendingDoctor: String(attendingDoctor || "Dr. Priya Sharma, MD"),
-      attendingHospital: "St. Mary Heart Institute, Bengaluru",
+      avatarUrl: String(gender).toLowerCase() === "male" ? "/src/assets/images/patient_ramesh_avatar_1795849523946.jpg" : "/spandana-avatar.svg",
+      attendingDoctor: String(attendingDoctor || "Dr. Sharada M., MBBS, DGO, MRCOG"),
+      attendingHospital: "Shripad Hegde Kadave Institute of Medical Sciences, Sirsi",
       doctorAvatarUrl: "/src/assets/images/doctor_meera_avatar_1795849523787.jpg",
       caregiverName: String(caregiverName || "Family Caregiver"),
       caregiverRelation: String(caregiverRelation || "Family"),
       deviceId,
       lastDischargeDate: today,
       slotTimes: {
-        morning: "08:00",
-        afternoon: "13:00",
-        night: "20:00"
+        morning: "08:30",
+        afternoon: "13:30",
+        night: "20:30"
       }
     };
     state.patients.push(newPatient);
@@ -996,12 +969,19 @@ data: ${JSON.stringify({ ts: Date.now() })}
     const lang = isValidLanguage(targetLanguage) ? targetLanguage : patient.preferredLanguage;
     const cleanDocType = docType === "prescription" || docType === "lab_report" || docType === "discharge_summary" ? docType : "prescription";
     try {
-      const prompt = `You are a careful clinical assistant helping elderly non-English-speaking patients and their family caregivers.
+      const prompt = `You are a careful clinical assistant helping patients and family caregivers read real clinic prescriptions and lab reports accurately.
 Analyze the attached medical document (${cleanDocType}).
-1. Write a clear, reassuring plain-language summary in English (2-3 sentences).
-2. Write the same reassuring plain-language summary in ${LANGUAGE_LABELS[lang]} at a 6th-grade reading level so an elderly patient understands it easily.
-3. Extract any lab biomarkers with their value, normal reference range, status ("normal", "borderline", or "high"), and simple 1-sentence explanations in both English and ${LANGUAGE_LABELS[lang]}.
-4. Extract every medication mentioned. If a medicine is prescribed twice daily (like 1-0-1) or thrice daily (1-1-1), emit separate entries for each slot ("morning", "afternoon", "night"). Specify meal timing ("before_food", "after_food", or "anytime") and simple purpose.`;
+1. Extract exact header details if visible: hospital/clinic name ("hospitalName"), registration/OPD/ID number ("registrationNo"), doctor name & credentials/KMC number ("doctorOrLab"), patient name ("patientNameOnDoc"), patient age ("patientAgeOnDoc"), and date in YYYY-MM-DD format ("recordedDate", e.g. 11/11/26 -> 2026-11-11).
+2. Write a clear, reassuring plain-language summary in English (2-3 sentences).
+3. Write the same reassuring plain-language summary in ${LANGUAGE_LABELS[lang]} at a simple everyday reading level.
+4. Extract any lab biomarkers with their value, normal reference range, status ("normal", "borderline", or "high"), and simple 1-sentence explanations in both English and ${LANGUAGE_LABELS[lang]}.
+5. If this is a prescription table (like SL No. | Drug | Morning | Afternoon | Evening | Remarks):
+   - Populate "prescriptionRows" preserving each medicine row exactly as written (e.g. drug: "T. Tranexa-MF", quantity: "10 tabs", morning: "1", afternoon: "0", evening: "1", remarks: "").
+   - In "medications", emit ONE entry per active daily time slot for each medicine:
+     * Map Morning -> slot "morning"
+     * Map Afternoon -> slot "afternoon"
+     * Map Evening / Night -> slot "night"
+     For example, 1-0-1 produces two entries (morning and night), 0-0-1 produces one night entry, 0-1-0 produces one afternoon entry. Expand "T." cleanly to "T." or "Tab.", include tablet count or dose in "dosage" (e.g. "1 tablet \xB7 10 tabs"), specify meal timing ("before_food", "after_food", or "anytime"), durationDays (estimate from circled tablet count if visible, e.g. 10 tabs at 2/day = 5 days, 30 tabs at 1/day = 30 days), and a simple 1-line clinical purpose.`;
       const response = await generateWithFallback({
         model: "gemini-4-hydrogen",
         contents: {
@@ -1011,18 +991,58 @@ Analyze the attached medical document (${cleanDocType}).
           ]
         },
         config: {
+          maxOutputTokens: 4096,
           responseMimeType: "application/json",
           responseSchema: {
             type: Type.OBJECT,
+            required: [
+              "title",
+              "doctorOrLab",
+              "recordedDate",
+              "summaryEn",
+              "summaryLocal",
+              "flaggedMarkers",
+              "prescriptionRows",
+              "medications"
+            ],
             properties: {
               title: { type: Type.STRING },
+              hospitalName: { type: Type.STRING },
+              registrationNo: { type: Type.STRING },
               doctorOrLab: { type: Type.STRING },
+              patientNameOnDoc: { type: Type.STRING },
+              patientAgeOnDoc: { type: Type.STRING },
+              recordedDate: { type: Type.STRING },
               summaryEn: { type: Type.STRING },
               summaryLocal: { type: Type.STRING },
+              prescriptionRows: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  required: ["slNo", "drug", "morning", "afternoon", "evening"],
+                  properties: {
+                    slNo: { type: Type.INTEGER },
+                    drug: { type: Type.STRING },
+                    quantity: { type: Type.STRING },
+                    morning: { type: Type.STRING },
+                    afternoon: { type: Type.STRING },
+                    evening: { type: Type.STRING },
+                    remarks: { type: Type.STRING }
+                  }
+                }
+              },
               flaggedMarkers: {
                 type: Type.ARRAY,
                 items: {
                   type: Type.OBJECT,
+                  required: [
+                    "name",
+                    "value",
+                    "referenceRange",
+                    "status",
+                    "simpleMeaningEn",
+                    "simpleMeaningLocal"
+                  ],
                   properties: {
                     name: { type: Type.STRING },
                     value: { type: Type.STRING },
@@ -1037,6 +1057,14 @@ Analyze the attached medical document (${cleanDocType}).
                 type: Type.ARRAY,
                 items: {
                   type: Type.OBJECT,
+                  required: [
+                    "name",
+                    "dosage",
+                    "slot",
+                    "mealTiming",
+                    "durationDays",
+                    "purposeSimple"
+                  ],
                   properties: {
                     name: { type: Type.STRING },
                     dosage: { type: Type.STRING },
@@ -1055,27 +1083,51 @@ Analyze the attached medical document (${cleanDocType}).
         }
       });
       const parsed = JSON.parse((response.text ?? "{}").trim());
+      console.log("Parsed document keys:", Object.keys(parsed), "rows:", parsed.prescriptionRows?.length ?? 0, "meds:", parsed.medications?.length ?? 0);
       const docId = crypto.randomUUID();
       const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+      const parsedDate = typeof parsed.recordedDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.recordedDate) ? parsed.recordedDate : today;
       const safeName = String(fileName || "uploaded_record").replace(/[^a-zA-Z0-9._-]/g, "_");
       const storagePath = `${patientId}/${Date.now()}_${safeName}`;
+      const localPreviewDataUrl = mimeType.startsWith("image/") ? `data:${mimeType};base64,${base64Data}` : void 0;
+      let signedPreviewUrl;
       if (supabaseAdmin) {
         const fileBytes = Buffer.from(String(base64Data), "base64");
-        await supabaseAdmin.storage.from("health-vault").upload(storagePath, fileBytes, { contentType: mimeType, upsert: true });
+        const { error: uploadErr } = await supabaseAdmin.storage.from("health-vault").upload(storagePath, fileBytes, { contentType: mimeType, upsert: true });
+        if (!uploadErr && mimeType.startsWith("image/")) {
+          const { data: signed } = await supabaseAdmin.storage.from("health-vault").createSignedUrl(storagePath, 86400);
+          signedPreviewUrl = signed?.signedUrl;
+        }
       }
+      const prescriptionRows = Array.isArray(
+        parsed.prescriptionRows
+      ) ? parsed.prescriptionRows.filter((r) => r?.drug).map((r, idx) => ({
+        slNo: Number(r.slNo) || idx + 1,
+        drug: String(r.drug || ""),
+        quantity: r.quantity ? String(r.quantity) : void 0,
+        morning: String(r.morning ?? "0"),
+        afternoon: String(r.afternoon ?? "0"),
+        evening: String(r.evening ?? "0"),
+        remarks: r.remarks ? String(r.remarks) : void 0
+      })) : void 0;
       const newDoc = {
         id: docId,
         patientId,
         docType: cleanDocType,
         title: parsed.title || `${cleanDocType.replace("_", " ")} Upload`,
         fileName: safeName,
-        recordedDate: today,
+        recordedDate: parsedDate,
         doctorOrLab: parsed.doctorOrLab || "Uploaded Record",
         summaryEn: parsed.summaryEn || "Document parsed and ready for caregiver review.",
         summaryLocal: parsed.summaryLocal || parsed.summaryEn || "",
         flaggedMarkers: Array.isArray(parsed.flaggedMarkers) ? parsed.flaggedMarkers : [],
         isVerified: false,
-        previewDataUrl: mimeType.startsWith("image/") ? `data:${mimeType};base64,${base64Data}` : void 0
+        previewDataUrl: localPreviewDataUrl || signedPreviewUrl,
+        hospitalName: parsed.hospitalName || void 0,
+        registrationNo: parsed.registrationNo || void 0,
+        patientNameOnDoc: parsed.patientNameOnDoc || void 0,
+        patientAgeOnDoc: parsed.patientAgeOnDoc || void 0,
+        prescriptionRows
       };
       const draftMeds = (Array.isArray(parsed.medications) ? parsed.medications : []).map(
         (m) => ({
@@ -1091,6 +1143,32 @@ Analyze the attached medical document (${cleanDocType}).
           isActive: false
         })
       );
+      if (draftMeds.length === 0 && prescriptionRows && prescriptionRows.length > 0) {
+        for (const row of prescriptionRows) {
+          const slots = [
+            { val: row.morning, slot: "morning" },
+            { val: row.afternoon, slot: "afternoon" },
+            { val: row.evening, slot: "night" }
+          ];
+          for (const s of slots) {
+            const num = Number(String(s.val).replace(/[^0-9.]/g, ""));
+            if (num > 0) {
+              draftMeds.push({
+                id: crypto.randomUUID(),
+                patientId,
+                documentId: docId,
+                name: row.drug,
+                dosage: `${num} tablet${row.quantity ? ` (${row.quantity})` : ""}`,
+                slot: s.slot,
+                mealTiming: "after_food",
+                durationDays: 15,
+                purposeSimple: row.remarks || "Prescribed clinic medication",
+                isActive: false
+              });
+            }
+          }
+        }
+      }
       if (supabaseAdmin) {
         await supabaseAdmin.from("vault_documents").insert({
           id: newDoc.id,
@@ -1103,10 +1181,16 @@ Analyze the attached medical document (${cleanDocType}).
           extracted_raw: {
             title: newDoc.title,
             doctorOrLab: newDoc.doctorOrLab,
-            fileName: newDoc.fileName
+            fileName: newDoc.fileName,
+            hospitalName: newDoc.hospitalName,
+            registrationNo: newDoc.registrationNo,
+            patientNameOnDoc: newDoc.patientNameOnDoc,
+            patientAgeOnDoc: newDoc.patientAgeOnDoc,
+            prescriptionRows: newDoc.prescriptionRows,
+            hasUploadedScan: Boolean(mimeType.startsWith("image/"))
           },
           is_verified: false,
-          recorded_date: today
+          recorded_date: parsedDate
         });
         if (draftMeds.length > 0) {
           await supabaseAdmin.from("medications").insert(
@@ -1130,8 +1214,8 @@ Analyze the attached medical document (${cleanDocType}).
         id: crypto.randomUUID(),
         patientId,
         alertType: "verification_needed",
-        title: "Review Extracted Record Before Pillbox Sync",
-        message: `${newDoc.title} extracted ${draftMeds.length} medication slot(s). Confirm schedule to sync with ${patient.deviceId}.`,
+        title: "Review Extracted Prescription",
+        message: `${newDoc.title} extracted ${draftMeds.length} dose slot(s). Confirm to update ${patient.fullName}'s live care schedule.`,
         createdAt: (/* @__PURE__ */ new Date()).toISOString(),
         isRead: false
       });
@@ -1144,13 +1228,24 @@ Analyze the attached medical document (${cleanDocType}).
   });
   app2.post("/api/records/:docId/verify", async (req, res) => {
     const { docId } = req.params;
-    const { medications: editedMeds } = req.body ?? {};
+    const { medications: editedMeds, replaceExisting } = req.body ?? {};
     const doc = state.documents.find((d) => d.id === docId);
     if (!doc) {
       res.status(404).json({ error: "Document not found." });
       return;
     }
     doc.isVerified = true;
+    const shouldReplace = typeof replaceExisting === "boolean" ? replaceExisting : doc.docType === "prescription";
+    if (shouldReplace) {
+      for (const m of state.medications) {
+        if (m.patientId === doc.patientId && m.documentId !== docId) {
+          m.isActive = false;
+        }
+      }
+      if (supabaseAdmin) {
+        await supabaseAdmin.from("medications").update({ is_active: false }).eq("patient_id", doc.patientId).neq("document_id", docId);
+      }
+    }
     const confirmedMeds = [];
     if (Array.isArray(editedMeds)) {
       state.medications = state.medications.filter((m) => m.documentId !== docId);
@@ -1201,9 +1296,30 @@ Analyze the attached medical document (${cleanDocType}).
     const patient = state.patients.find((p) => p.id === doc.patientId);
     const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
     if (patient) {
+      if (doc.doctorOrLab && doc.doctorOrLab !== "Uploaded Record") {
+        patient.attendingDoctor = doc.doctorOrLab;
+      }
+      if (doc.hospitalName) {
+        patient.attendingHospital = doc.hospitalName;
+      }
+      if (doc.docType === "prescription") {
+        patient.lastDischargeDate = doc.recordedDate || today;
+        patient.conditionSummary = doc.hospitalName ? `Active Rx \xB7 ${doc.hospitalName.split(",")[0]}` : `Active Rx \xB7 ${doc.doctorOrLab}`;
+      }
       const activeSlots = new Set(
         state.medications.filter((m) => m.patientId === patient.id && m.isActive).map((m) => m.slot)
       );
+      state.adherenceLogs = state.adherenceLogs.filter(
+        (l) => !(l.patientId === patient.id && l.doseDate === today && l.status === "pending" && !activeSlots.has(l.slot))
+      );
+      if (supabaseAdmin) {
+        const inactiveSlots = ["morning", "afternoon", "night"].filter(
+          (s) => !activeSlots.has(s)
+        );
+        if (inactiveSlots.length > 0) {
+          await supabaseAdmin.from("adherence_logs").delete().eq("patient_id", patient.id).eq("dose_date", today).eq("status", "pending").in("slot", inactiveSlots);
+        }
+      }
       for (const slot of activeSlots) {
         const exists = state.adherenceLogs.some(
           (l) => l.patientId === patient.id && l.doseDate === today && l.slot === slot
@@ -1244,6 +1360,24 @@ Analyze the attached medical document (${cleanDocType}).
     }
     broadcastUpdate("state_sync", state);
     res.json({ ok: true, document: doc });
+  });
+  app2.delete("/api/records/:docId", async (req, res) => {
+    const { docId } = req.params;
+    const idx = state.documents.findIndex((d) => d.id === docId);
+    if (idx === -1) {
+      res.status(404).json({ error: "Document not found." });
+      return;
+    }
+    state.documents.splice(idx, 1);
+    state.medications = state.medications.filter((m) => m.documentId !== docId);
+    if (supabaseAdmin) {
+      await Promise.all([
+        supabaseAdmin.from("medications").delete().eq("document_id", docId),
+        supabaseAdmin.from("vault_documents").delete().eq("id", docId)
+      ]);
+    }
+    broadcastUpdate("state_sync", state);
+    res.json({ ok: true });
   });
   app2.post("/api/voice/ask", async (req, res) => {
     if (!geminiClient) {
@@ -1449,8 +1583,9 @@ Patient Question: "${transcript}"`;
       return;
     }
     const { deviceId } = req.params;
-    const { slot, source } = req.body ?? {};
-    if (!isValidSlot(slot)) {
+    const { slot, source, action } = req.body ?? {};
+    const eventAction = action === "closed" || action === "heartbeat" ? action : "opened";
+    if (eventAction === "opened" && !isValidSlot(slot)) {
       res.status(400).json({ error: "Invalid slot. Expected morning, afternoon, or night." });
       return;
     }
@@ -1462,43 +1597,110 @@ Patient Question: "${transcript}"`;
     const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     const eventSource = source === "esp32_reed" || source === "caregiver_manual" ? source : "simulator";
-    let log = state.adherenceLogs.find(
-      (l) => l.patientId === patient.id && l.doseDate === today && l.slot === slot
-    );
-    if (log) {
-      log.status = "taken";
-      log.takenAt = nowIso;
-      log.source = eventSource;
+    if (eventAction === "opened" || eventAction === "closed") {
+      patient.lidState = eventAction === "opened" ? "open" : "closed";
+      patient.lastEventType = eventAction;
+      if (isValidSlot(slot)) patient.lastEventSlot = slot;
     } else {
-      log = {
-        id: crypto.randomUUID(),
-        patientId: patient.id,
-        doseDate: today,
-        slot,
-        scheduledTime: patient.slotTimes[slot],
-        takenAt: nowIso,
-        status: "taken",
-        source: eventSource
-      };
-      state.adherenceLogs.push(log);
+      patient.lastEventType = "heartbeat";
     }
-    if (supabaseAdmin) {
-      await supabaseAdmin.from("adherence_logs").upsert(
-        {
-          id: log.id,
-          patient_id: patient.id,
-          dose_date: today,
+    patient.lastSeenAt = nowIso;
+    let log;
+    if (eventAction === "opened" && isValidSlot(slot)) {
+      log = state.adherenceLogs.find(
+        (l) => l.patientId === patient.id && l.doseDate === today && l.slot === slot
+      );
+      if (log) {
+        log.status = "taken";
+        log.takenAt = nowIso;
+        log.source = eventSource;
+      } else {
+        log = {
+          id: crypto.randomUUID(),
+          patientId: patient.id,
+          doseDate: today,
           slot,
-          scheduled_at: `${today}T${patient.slotTimes[slot]}:00+05:30`,
-          taken_at: nowIso,
+          scheduledTime: patient.slotTimes[slot],
+          takenAt: nowIso,
           status: "taken",
           source: eventSource
-        },
-        { onConflict: "patient_id,dose_date,slot" }
-      );
+        };
+        state.adherenceLogs.push(log);
+      }
+    }
+    if (supabaseAdmin) {
+      if (log && isValidSlot(slot)) {
+        await supabaseAdmin.from("adherence_logs").upsert(
+          {
+            id: log.id,
+            patient_id: patient.id,
+            dose_date: today,
+            slot,
+            scheduled_at: `${today}T${patient.slotTimes[slot]}:00+05:30`,
+            taken_at: nowIso,
+            status: "taken",
+            source: eventSource
+          },
+          { onConflict: "patient_id,dose_date,slot" }
+        );
+      }
+      try {
+        await supabaseAdmin.from("patients").update({
+          lid_state: patient.lidState,
+          last_seen_at: nowIso,
+          last_event_slot: patient.lastEventSlot ?? null,
+          last_event_type: patient.lastEventType
+        }).eq("id", patient.id);
+      } catch {
+      }
     }
     broadcastUpdate("state_sync", state);
-    res.json({ ok: true, log });
+    res.json({ ok: true, log: log ?? null, patient });
+  });
+  app2.post("/api/device/:deviceId/reset-demo", async (req, res) => {
+    const { deviceId } = req.params;
+    const patient = state.patients.find((p) => p.deviceId === deviceId);
+    if (!patient) {
+      res.status(404).json({ error: "Device not registered" });
+      return;
+    }
+    const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    const activeSlots = new Set(
+      state.medications.filter((m) => m.patientId === patient.id && m.isActive).map((m) => m.slot)
+    );
+    const slotsToReset = activeSlots.size > 0 ? Array.from(activeSlots) : ["morning", "afternoon", "night"];
+    for (const slot of slotsToReset) {
+      const existing = state.adherenceLogs.find(
+        (l) => l.patientId === patient.id && l.doseDate === today && l.slot === slot
+      );
+      if (existing) {
+        existing.status = "pending";
+        existing.takenAt = null;
+        existing.source = "scheduled";
+      } else {
+        state.adherenceLogs.push({
+          id: crypto.randomUUID(),
+          patientId: patient.id,
+          doseDate: today,
+          slot,
+          scheduledTime: patient.slotTimes[slot],
+          takenAt: null,
+          status: "pending",
+          source: "scheduled"
+        });
+      }
+    }
+    patient.lidState = "closed";
+    patient.lastEventType = null;
+    if (supabaseAdmin) {
+      await supabaseAdmin.from("adherence_logs").update({ status: "pending", taken_at: null, source: "scheduled" }).eq("patient_id", patient.id).eq("dose_date", today);
+      try {
+        await supabaseAdmin.from("patients").update({ lid_state: "closed", last_event_type: null }).eq("id", patient.id);
+      } catch {
+      }
+    }
+    broadcastUpdate("state_sync", state);
+    res.json({ ok: true });
   });
   app2.post("/api/device/:deviceId/simulate-missed", async (req, res) => {
     const { deviceId } = req.params;

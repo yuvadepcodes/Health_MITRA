@@ -83,7 +83,7 @@ export function AddPatientModal({ open, onClose, onCreated }: AddPatientModalPro
                   Add Monitored Patient
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Creates a Health Vault and assigns a Smart Pillbox profile.
+                  Creates a Health Vault and daily medication schedule.
                 </p>
               </div>
               <button
