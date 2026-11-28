@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent } from 'react';
 import { FileUp, Image as ImageIcon, Loader2, Sparkles, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import type { DocumentType, LanguageCode, Patient, VaultDocument } from '../types';
+import type { DocumentType, LanguageCode, Medication, Patient, VaultDocument } from '../types';
 import {
   fetchSpandanaRealPrescriptionDemo,
   LANG_FULL_NAMES,
@@ -12,7 +12,11 @@ interface UploadModalProps {
   open: boolean;
   patient: Patient;
   onClose: () => void;
-  onParsedSuccess: (doc: VaultDocument) => void;
+  onParsedSuccess: (
+    doc: VaultDocument,
+    meds: Medication[],
+    updatedImmediately?: boolean
+  ) => void;
 }
 
 export function UploadModal({ open, patient, onClose, onParsedSuccess }: UploadModalProps) {
@@ -99,7 +103,11 @@ export function UploadModal({ open, patient, onClose, onParsedSuccess }: UploadM
       if (!res.ok) {
         throw new Error(data.error || 'Could not parse document.');
       }
-      onParsedSuccess(data.document);
+      onParsedSuccess(
+        data.document,
+        Array.isArray(data.medications) ? data.medications : [],
+        Boolean(data.updatedImmediately)
+      );
       setFileName('');
       setBase64Data('');
       setPreviewUrl('');

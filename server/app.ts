@@ -536,6 +536,73 @@ export async function initAndSyncSupabase(): Promise<{ ok: boolean; detail: stri
       }
     }
 
+    // Ensure SPANDANA N has 3-times-a-day starter tablets if no custom prescription has been uploaded yet
+    const hasCustomRx = state.documents.some(
+      (d) => d.patientId === SEED_PATIENT_IDS.spandana && d.docType === 'prescription'
+    );
+    if (!hasCustomRx) {
+      const missingStarterMeds = seedDefaults.medications.filter(
+        (sm) => !state.medications.some((m) => m.id === sm.id)
+      );
+      if (missingStarterMeds.length > 0) {
+        // Ensure Tab. Folic Acid name matches cleanly
+        const firstMed = state.medications.find((m) => m.id === '33333333-3333-4333-8333-333333333301');
+        if (firstMed && firstMed.name.includes('(Baseline)')) {
+          firstMed.name = 'Tab. Folic Acid 5 mg';
+          await supabaseAdmin
+            .from('medications')
+            .update({ name: 'Tab. Folic Acid 5 mg' })
+            .eq('id', firstMed.id);
+        }
+        state.medications.push(...missingStarterMeds);
+        await supabaseAdmin.from('medications').insert(
+          missingStarterMeds.map((m) => ({
+            id: m.id,
+            patient_id: m.patientId,
+            document_id: m.documentId,
+            name: m.name,
+            dosage: m.dosage,
+            slot: m.slot,
+            meal_timing: m.mealTiming,
+            duration_days: m.durationDays,
+            is_active: true,
+          }))
+        );
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      for (const slot of ['morning', 'afternoon', 'night'] as DoseSlot[]) {
+        const exists = state.adherenceLogs.some(
+          (l) => l.patientId === SEED_PATIENT_IDS.spandana && l.doseDate === today && l.slot === slot
+        );
+        if (!exists) {
+          const newLog: AdherenceLog = {
+            id: crypto.randomUUID(),
+            patientId: SEED_PATIENT_IDS.spandana,
+            doseDate: today,
+            slot,
+            scheduledTime: spandanaSeed.slotTimes[slot],
+            takenAt: null,
+            status: 'pending',
+            source: 'scheduled',
+          };
+          state.adherenceLogs.push(newLog);
+          await supabaseAdmin.from('adherence_logs').upsert(
+            {
+              id: newLog.id,
+              patient_id: newLog.patientId,
+              dose_date: today,
+              slot,
+              scheduled_at: `${today}T${spandanaSeed.slotTimes[slot]}:00+05:30`,
+              status: 'pending',
+              source: 'scheduled',
+            },
+            { onConflict: 'patient_id,dose_date,slot', ignoreDuplicates: true }
+          );
+        }
+      }
+    }
+
     return { ok: true, detail: `Hydrated ${state.patients.length} patients from Supabase` };
   } catch (err) {
     return { ok: false, detail: err instanceof Error ? err.message : 'Supabase sync failed' };
@@ -658,6 +725,16 @@ export async function syncExternalSupabaseUpdates(): Promise<void> {
   }
 }
 
+let lastExternalSyncMs = 0;
+
+async function syncIfStale(): Promise<void> {
+  if (!supabaseAdmin) return;
+  const now = Date.now();
+  if (now - lastExternalSyncMs < 800 && !process.env.VERCEL) return;
+  lastExternalSyncMs = now;
+  await syncExternalSupabaseUpdates();
+}
+
 export function startRealtimeSync(): void {
   if (!supabaseAdmin) return;
   supabaseAdmin
@@ -686,8 +763,9 @@ export function startRealtimeSync(): void {
     .subscribe();
 
   setInterval(() => {
+    lastExternalSyncMs = Date.now();
     void syncExternalSupabaseUpdates();
-  }, 3000);
+  }, 1200);
 }
 
 let bootPromise: Promise<{ ok: boolean; detail: string }> | null = null;
@@ -779,9 +857,7 @@ export function createApiApp(): express.Express {
 
   // Full clinical workspace bootstrap
   app.get('/api/state', async (_req, res) => {
-    if (process.env.VERCEL && supabaseAdmin) {
-      await syncExternalSupabaseUpdates();
-    }
+    await syncIfStale();
     res.json(state);
   });
 
@@ -1297,6 +1373,36 @@ Analyze the attached medical document (${cleanDocType}).
         }
       }
 
+      const autoActivate = cleanDocType === 'prescription' && draftMeds.length > 0;
+      if (autoActivate) {
+        newDoc.isVerified = true;
+        for (const m of draftMeds) {
+          m.isActive = true;
+        }
+        for (const existingMed of state.medications) {
+          if (existingMed.patientId === patientId) {
+            existingMed.isActive = false;
+          }
+        }
+        if (supabaseAdmin) {
+          await supabaseAdmin
+            .from('medications')
+            .update({ is_active: false })
+            .eq('patient_id', patientId);
+        }
+
+        if (newDoc.doctorOrLab && newDoc.doctorOrLab !== 'Uploaded Record') {
+          patient.attendingDoctor = newDoc.doctorOrLab;
+        }
+        if (newDoc.hospitalName) {
+          patient.attendingHospital = newDoc.hospitalName;
+          patient.conditionSummary = `Active Rx · ${newDoc.hospitalName.split(',')[0]}`;
+        } else {
+          patient.conditionSummary = `Active Rx · ${newDoc.doctorOrLab}`;
+        }
+        patient.lastDischargeDate = parsedDate;
+      }
+
       if (supabaseAdmin) {
         await supabaseAdmin.from('vault_documents').insert({
           id: newDoc.id,
@@ -1317,7 +1423,7 @@ Analyze the attached medical document (${cleanDocType}).
             prescriptionRows: newDoc.prescriptionRows,
             hasUploadedScan: Boolean(mimeType.startsWith('image/')),
           },
-          is_verified: false,
+          is_verified: newDoc.isVerified,
           recorded_date: parsedDate,
         });
 
@@ -1332,7 +1438,7 @@ Analyze the attached medical document (${cleanDocType}).
               slot: m.slot,
               meal_timing: m.mealTiming,
               duration_days: m.durationDays,
-              is_active: false,
+              is_active: m.isActive,
             }))
           );
         }
@@ -1341,18 +1447,86 @@ Analyze the attached medical document (${cleanDocType}).
       state.documents.unshift(newDoc);
       state.medications.push(...draftMeds);
 
-      state.alerts.unshift({
-        id: crypto.randomUUID(),
-        patientId,
-        alertType: 'verification_needed',
-        title: 'Review Extracted Prescription',
-        message: `${newDoc.title} extracted ${draftMeds.length} dose slot(s). Confirm to update ${patient.fullName}'s live care schedule.`,
-        createdAt: new Date().toISOString(),
-        isRead: false,
-      });
+      if (autoActivate) {
+        const activeSlots = new Set(draftMeds.map((m) => m.slot));
+        state.adherenceLogs = state.adherenceLogs.filter(
+          (l) =>
+            !(
+              l.patientId === patientId &&
+              l.doseDate === today &&
+              l.status === 'pending' &&
+              !activeSlots.has(l.slot)
+            )
+        );
+        if (supabaseAdmin) {
+          const inactiveSlots = (['morning', 'afternoon', 'night'] as DoseSlot[]).filter(
+            (s) => !activeSlots.has(s)
+          );
+          if (inactiveSlots.length > 0) {
+            await supabaseAdmin
+              .from('adherence_logs')
+              .delete()
+              .eq('patient_id', patientId)
+              .eq('dose_date', today)
+              .eq('status', 'pending')
+              .in('slot', inactiveSlots);
+          }
+        }
+        for (const slot of activeSlots) {
+          const exists = state.adherenceLogs.some(
+            (l) => l.patientId === patientId && l.doseDate === today && l.slot === slot
+          );
+          if (!exists) {
+            const newLog: AdherenceLog = {
+              id: crypto.randomUUID(),
+              patientId,
+              doseDate: today,
+              slot,
+              scheduledTime: patient.slotTimes[slot],
+              takenAt: null,
+              status: 'pending',
+              source: 'scheduled',
+            };
+            state.adherenceLogs.push(newLog);
+            if (supabaseAdmin) {
+              await supabaseAdmin.from('adherence_logs').upsert(
+                {
+                  id: newLog.id,
+                  patient_id: patientId,
+                  dose_date: today,
+                  slot,
+                  scheduled_at: `${today}T${patient.slotTimes[slot]}:00+05:30`,
+                  status: 'pending',
+                  source: 'scheduled',
+                },
+                { onConflict: 'patient_id,dose_date,slot', ignoreDuplicates: true }
+              );
+            }
+          }
+        }
+        for (const alert of state.alerts) {
+          if (alert.patientId === patientId && alert.alertType === 'verification_needed') {
+            alert.isRead = true;
+          }
+        }
+      } else {
+        state.alerts.unshift({
+          id: crypto.randomUUID(),
+          patientId,
+          alertType: 'verification_needed',
+          title: 'Review Extracted Record',
+          message: `${newDoc.title} extracted ${draftMeds.length} dose slot(s). Review and confirm to update ${patient.fullName}'s schedule.`,
+          createdAt: new Date().toISOString(),
+          isRead: false,
+        });
+      }
 
       broadcastUpdate('state_sync', state);
-      res.json({ document: newDoc, medications: draftMeds });
+      res.json({
+        document: newDoc,
+        medications: draftMeds,
+        updatedImmediately: autoActivate,
+      });
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Failed to parse document';
       res.status(500).json({ error: msg });

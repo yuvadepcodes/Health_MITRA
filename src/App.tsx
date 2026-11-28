@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { BellRing, CheckCircle2, Lock, PackageOpen, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AddPatientModal } from './components/AddPatientModal';
 import { HealthVaultView } from './components/HealthVaultView';
@@ -20,6 +20,23 @@ import type {
   WorkspaceTab,
 } from './types';
 
+interface HardwarePopupEvent {
+  id: string;
+  patientName: string;
+  deviceId: string;
+  action: 'opened' | 'closed';
+  slot?: DoseSlot | null;
+  timeLabel: string;
+}
+
+interface RecentRxUpdate {
+  docId: string;
+  title: string;
+  doctorOrLab: string;
+  hospitalName?: string;
+  meds: Medication[];
+}
+
 export default function App() {
   const [state, setState] = useState<ClinicalStateSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -35,12 +52,131 @@ export default function App() {
   const [addPatientOpen, setAddPatientOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [hardwarePopup, setHardwarePopup] = useState<HardwarePopupEvent | null>(null);
+  const [recentRxUpdate, setRecentRxUpdate] = useState<RecentRxUpdate | null>(null);
+
+  const hasHydratedRef = useRef(false);
+  const lastSeenMapRef = useRef<Record<string, string>>({});
+  const lastLidMapRef = useRef<Record<string, 'open' | 'closed' | null>>({});
+  const lastHardwareTakenRef = useRef<Record<string, string>>({});
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => {
       setToastMsg((curr) => (curr === msg ? null : curr));
-    }, 3200);
+    }, 3600);
+  };
+
+  const triggerHardwarePopup = (evt: HardwarePopupEvent) => {
+    setHardwarePopup(evt);
+    setTimeout(() => {
+      setHardwarePopup((curr) => (curr?.id === evt.id ? null : curr));
+    }, 6500);
+  };
+
+  const applySnapshot = (next: ClinicalStateSnapshot) => {
+    if (!hasHydratedRef.current) {
+      hasHydratedRef.current = true;
+      for (const p of next.patients) {
+        if (p.lastSeenAt) lastSeenMapRef.current[p.id] = p.lastSeenAt;
+        lastLidMapRef.current[p.id] = p.lidState ?? null;
+      }
+      for (const l of next.adherenceLogs) {
+        if (l.source === 'esp32_reed' && l.status === 'taken') {
+          lastHardwareTakenRef.current[`${l.patientId}:${l.doseDate}:${l.slot}`] =
+            l.takenAt || l.status;
+        }
+      }
+      setState(next);
+      return;
+    }
+
+    const firedForPatient = new Set<string>();
+    for (const p of next.patients) {
+      const prevSeen = lastSeenMapRef.current[p.id];
+      const prevLid = lastLidMapRef.current[p.id];
+      const nextLid = p.lidState ?? null;
+
+      if (p.lastSeenAt && p.lastSeenAt !== prevSeen) {
+        lastSeenMapRef.current[p.id] = p.lastSeenAt;
+        const explicitAction =
+          p.lastEventType === 'opened' || p.lastEventType === 'closed'
+            ? p.lastEventType
+            : prevLid && nextLid && prevLid !== nextLid
+            ? nextLid === 'open'
+              ? 'opened'
+              : 'closed'
+            : null;
+
+        if (explicitAction) {
+          firedForPatient.add(p.id);
+          triggerHardwarePopup({
+            id: `${p.id}-${p.lastSeenAt}`,
+            patientName: p.fullName,
+            deviceId: p.deviceId,
+            action: explicitAction,
+            slot: p.lastEventSlot ?? null,
+            timeLabel: new Date(p.lastSeenAt).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+            }),
+          });
+        }
+      } else if (prevLid && nextLid && prevLid !== nextLid) {
+        firedForPatient.add(p.id);
+        triggerHardwarePopup({
+          id: `${p.id}-lid-${Date.now()}`,
+          patientName: p.fullName,
+          deviceId: p.deviceId,
+          action: nextLid === 'open' ? 'opened' : 'closed',
+          slot: p.lastEventSlot ?? null,
+          timeLabel: new Date().toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          }),
+        });
+      }
+
+      lastLidMapRef.current[p.id] = nextLid;
+    }
+
+    for (const l of next.adherenceLogs) {
+      if (l.source === 'esp32_reed' && l.status === 'taken') {
+        const key = `${l.patientId}:${l.doseDate}:${l.slot}`;
+        const sig = l.takenAt || l.status;
+        if (lastHardwareTakenRef.current[key] !== sig) {
+          lastHardwareTakenRef.current[key] = sig;
+          if (!firedForPatient.has(l.patientId)) {
+            const p = next.patients.find((pat) => pat.id === l.patientId);
+            if (p) {
+              firedForPatient.add(p.id);
+              triggerHardwarePopup({
+                id: `${key}-${sig}`,
+                patientName: p.fullName,
+                deviceId: p.deviceId,
+                action: 'opened',
+                slot: l.slot,
+                timeLabel: l.takenAt
+                  ? new Date(l.takenAt).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    })
+                  : new Date().toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    }),
+              });
+            }
+          }
+        }
+      }
+    }
+
+    setState(next);
   };
 
   const fetchState = async () => {
@@ -48,7 +184,7 @@ export default function App() {
       const res = await fetch('/api/state');
       if (!res.ok) throw new Error('Failed to load clinical workspace.');
       const data = (await res.json()) as ClinicalStateSnapshot;
-      setState(data);
+      applySnapshot(data);
       setErrorMsg('');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to reach backend server.');
@@ -64,7 +200,7 @@ export default function App() {
     evtSource.addEventListener('state_sync', (ev) => {
       try {
         const updated = JSON.parse((ev as MessageEvent).data) as ClinicalStateSnapshot;
-        setState(updated);
+        applySnapshot(updated);
       } catch {
         // Ignore malformed SSE payload
       }
@@ -75,11 +211,11 @@ export default function App() {
         void fetch('/api/state')
           .then((r) => (r.ok ? r.json() : null))
           .then((data: ClinicalStateSnapshot | null) => {
-            if (data) setState(data);
+            if (data) applySnapshot(data);
           })
           .catch(() => {});
       }
-    }, 4000);
+    }, 1500);
 
     return () => {
       evtSource.close();
@@ -190,17 +326,35 @@ export default function App() {
     showToast('Prescription confirmed and care schedule updated');
   };
 
-  const handleParsedSuccess = async (doc: VaultDocument) => {
+  const handleParsedSuccess = async (
+    doc: VaultDocument,
+    parsedMeds: Medication[],
+    updatedImmediately?: boolean
+  ) => {
     await fetchState();
     setSelectedDocId(doc.id);
-    setActiveTab('vault');
-    showToast('Prescription extracted — review and confirm below');
+    if (updatedImmediately) {
+      setRecentRxUpdate({
+        docId: doc.id,
+        title: doc.title,
+        doctorOrLab: doc.doctorOrLab,
+        hospitalName: doc.hospitalName,
+        meds: parsedMeds,
+      });
+      setActiveTab('overview');
+      const medSummary = [...new Set(parsedMeds.map((m) => m.name))].join(', ');
+      showToast(`Updated! Active tablets: ${medSummary}`);
+    } else {
+      setActiveTab('vault');
+      showToast('Record parsed and saved to Health Vault');
+    }
   };
 
   const handlePatientCreated = async (patient: Patient) => {
     await fetchState();
     setSelectedPatientId(patient.id);
     setSelectedDocId(null);
+    setRecentRxUpdate(null);
     setActiveTab('overview');
     showToast(`Added ${patient.fullName} to Health Mithra`);
   };
@@ -213,6 +367,7 @@ export default function App() {
         onSelectPatient={(id) => {
           setSelectedPatientId(id);
           setSelectedDocId(null);
+          setRecentRxUpdate(null);
         }}
         onOpenAddPatient={() => setAddPatientOpen(true)}
         activeTab={activeTab}
@@ -266,6 +421,8 @@ export default function App() {
                     setActiveTab('vault');
                   }}
                   onOpenUpload={() => setUploadOpen(true)}
+                  recentRxUpdate={recentRxUpdate}
+                  onDismissRxUpdate={() => setRecentRxUpdate(null)}
                 />
               )}
 
@@ -306,9 +463,71 @@ export default function App() {
         onCreated={handlePatientCreated}
       />
 
+      {/* Real-Time ESP32 Reed-Switch Event Popup Notification */}
+      <AnimatePresence>
+        {hardwarePopup && (
+          <motion.div
+            key={hardwarePopup.id}
+            initial={{ opacity: 0, y: 18, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            role="status"
+            aria-live="polite"
+            className="fixed right-5 bottom-5 z-50 w-[min(22rem,calc(100vw-2.5rem))] rounded-2xl border border-teal-200 bg-white p-4 shadow-xl"
+          >
+            <div className="flex items-start gap-3">
+              <div
+                className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                  hardwarePopup.action === 'opened'
+                    ? 'bg-teal-50 text-teal-700'
+                    : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                {hardwarePopup.action === 'opened' ? (
+                  <PackageOpen className="h-5 w-5" />
+                ) : (
+                  <Lock className="h-5 w-5" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="flex items-center gap-1.5 font-display text-sm font-bold text-slate-900">
+                    <BellRing className="h-3.5 w-3.5 text-teal-700" />
+                    <span>
+                      {hardwarePopup.action === 'opened'
+                        ? 'ESP32 Dose Confirmed'
+                        : 'ESP32 Lid Closed'}
+                    </span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setHardwarePopup(null)}
+                    aria-label="Dismiss hardware notification"
+                    className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {hardwarePopup.action === 'opened'
+                    ? `${hardwarePopup.patientName} — ${
+                        hardwarePopup.slot ? `${hardwarePopup.slot} dose` : 'medicine'
+                      } logged via ESP32 sensor.`
+                    : `${hardwarePopup.patientName} — sensor reported closed.`}
+                </p>
+                <p className="mt-1.5 font-mono text-[11px] text-slate-500 tabular-nums">
+                  {hardwarePopup.deviceId} · HTTP 200 · {hardwarePopup.timeLabel}
+                </p>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Non-blocking Toast Feedback */}
       <AnimatePresence>
-        {toastMsg && (
+        {toastMsg && !hardwarePopup && (
           <motion.div
             initial={{ opacity: 0, y: 16, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
