@@ -1,6 +1,8 @@
 import { Menu, Upload } from 'lucide-react';
+import { motion } from 'motion/react';
 import type { LanguageCode, Patient, RolePerspective, WorkspaceTab } from '../types';
 import { LANG_NAMES } from '../utils/localization';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface TopBarProps {
   patient: Patient;
@@ -33,7 +35,7 @@ export function TopBar({
   onOpenMobileMenu,
 }: TopBarProps) {
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md sm:px-6 lg:px-8">
       {/* Left: Breadcrumb & Patient Context */}
       <div className="flex min-w-0 items-center gap-3">
         <button
@@ -51,7 +53,7 @@ export function TopBar({
             <span className="hidden text-slate-300 sm:inline" aria-hidden="true">
               /
             </span>
-            <h1 className="truncate font-display text-base font-semibold text-slate-900">
+            <h1 className="truncate font-display text-base font-bold text-slate-900">
               {TAB_TITLES[activeTab]}
             </h1>
           </div>
@@ -61,10 +63,10 @@ export function TopBar({
         </div>
       </div>
 
-      {/* Right: Language Selector + Primary CTA */}
-      <div className="flex shrink-0 items-center gap-3">
+      {/* Right: Sliding Language Selector + PWA Install + Primary CTA */}
+      <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
         <div
-          className="flex items-center rounded-lg bg-slate-100 p-1"
+          className="flex items-center rounded-xl bg-slate-100 p-1"
           role="group"
           aria-label="Preferred patient language"
         >
@@ -75,26 +77,35 @@ export function TopBar({
                 key={code}
                 type="button"
                 onClick={() => onChangeLanguage(code)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                className={`relative rounded-lg px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  active ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {LANG_NAMES[code]}
+                {active && (
+                  <motion.span
+                    layoutId="topbar-lang-active"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-lg bg-white shadow-xs"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="relative z-10">{LANG_NAMES[code]}</span>
               </button>
             );
           })}
         </div>
 
-        <button
+        <PWAInstallButton />
+
+        <motion.button
+          whileTap={{ scale: 0.97 }}
           type="button"
           onClick={onOpenUpload}
-          className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 whitespace-nowrap shrink-0"
         >
           <Upload className="h-3.5 w-3.5" />
           <span>Upload Record</span>
-        </button>
+        </motion.button>
       </div>
     </header>
   );

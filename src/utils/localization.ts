@@ -19,6 +19,7 @@ export const PATIENT_COPY: Record<
     subtitle: string;
     todaysMedicines: string;
     askButton: string;
+    listenDayButton: string;
     askHint: string;
     slots: Record<DoseSlot, string>;
     meal: Record<MealTiming, string>;
@@ -33,6 +34,7 @@ export const PATIENT_COPY: Record<
     subtitle: 'ಇಂದಿನ ನಿಮ್ಮ ಔಷಧಿಗಳ ವಿವರ ಇಲ್ಲಿದೆ',
     todaysMedicines: 'ಇಂದಿನ ಮಾತ್ರೆಗಳು',
     askButton: 'ಧ್ವನಿ ಸಹಾಯಕರನ್ನು ಕೇಳಿ',
+    listenDayButton: 'ಇಂದಿನ ವೇಳಾಪಟ್ಟಿ ಕೇಳಿ',
     askHint: 'ನಿಮ್ಮ ಮಾತ್ರೆ ಅಥವಾ ವರದಿ ಬಗ್ಗೆ ಕನ್ನಡದಲ್ಲಿ ಕೇಳಿ',
     slots: {
       morning: 'ಬೆಳಗ್ಗೆ',
@@ -54,6 +56,7 @@ export const PATIENT_COPY: Record<
     subtitle: 'आज की आपकी दवाइयों का विवरण यहाँ है',
     todaysMedicines: 'आज की दवाइयाँ',
     askButton: 'आवाज़ से सवाल पूछें',
+    listenDayButton: 'आज का शेड्यूल सुनें',
     askHint: 'अपनी दवाई या रिपोर्ट के बारे में हिन्दी में पूछें',
     slots: {
       morning: 'सुबह',
@@ -75,6 +78,7 @@ export const PATIENT_COPY: Record<
     subtitle: 'Here is your medication schedule for today',
     todaysMedicines: "Today's Medicines",
     askButton: 'Ask Health Mithra by Voice',
+    listenDayButton: 'Listen to Today’s Schedule',
     askHint: 'Ask about your medicines or lab report in simple words',
     slots: {
       morning: 'Morning',
@@ -93,28 +97,51 @@ export const PATIENT_COPY: Record<
   },
 };
 
-export const VOICE_SAMPLE_PROMPTS: Record<LanguageCode, string[]> = {
+export const VOICE_SAMPLE_PROMPTS: Record<
+  LanguageCode,
+  { text: string; translation?: string }[]
+> = {
   kn: [
-    'ಬೆಳಗಿನ ಟೆಲ್ಮಿಸಾರ್ಟನ್ ಮಾತ್ರೆಯನ್ನು ಊಟಕ್ಕೆ ಮುಂಚೆ ತೆಗೆದುಕೊಳ್ಳಬೇಕಾ?',
-    'ನನ್ನ ಇತ್ತೀಚಿನ HbA1c ಮತ್ತು ಕೊಲೆಸ್ಟ್ರಾಲ್ ವರದಿ ಏನು ಹೇಳುತ್ತದೆ?',
-    'ಇಂದು ಮಧ್ಯಾಹ್ನ ನಾನು ಯಾವ ಮಾತ್ರೆ ತೆಗೆದುಕೊಳ್ಳಬೇಕು?',
+    {
+      text: 'ಬೆಳಗಿನ ಟೆಲ್ಮಿಸಾರ್ಟನ್ ಮಾತ್ರೆಯನ್ನು ಊಟಕ್ಕೆ ಮುಂಚೆ ತೆಗೆದುಕೊಳ್ಳಬೇಕಾ?',
+      translation: 'Should I take the morning Telmisartan tablet before food?',
+    },
+    {
+      text: 'ನನ್ನ ಇತ್ತೀಚಿನ HbA1c ಮತ್ತು ಕೊಲೆಸ್ಟ್ರಾಲ್ ವರದಿ ಏನು ಹೇಳುತ್ತದೆ?',
+      translation: 'What do my latest HbA1c and cholesterol reports show?',
+    },
+    {
+      text: 'ಇಂದು ಮಧ್ಯಾಹ್ನ ನಾನು ಯಾವ ಮಾತ್ರೆ ತೆಗೆದುಕೊಳ್ಳಬೇಕು?',
+      translation: 'Which tablet should I take this afternoon?',
+    },
   ],
   hi: [
-    'क्या मुझे सुबह की गोली खाने से पहले लेनी है?',
-    'मेरी ताज़ा किडनी और शुगर रिपोर्ट में क्या आया है?',
-    'आज रात को मुझे कौन-सी दवाई लेनी है?',
+    {
+      text: 'क्या मुझे सुबह की गोली खाने से पहले लेनी है?',
+      translation: 'Should I take my morning tablet before meals?',
+    },
+    {
+      text: 'मेरी ताज़ा किडनी और शुगर रिपोर्ट में क्या आया है?',
+      translation: 'What did my recent kidney and sugar report show?',
+    },
+    {
+      text: 'आज रात को मुझे कौन-सी दवाई लेनी है?',
+      translation: 'Which medicine do I need to take tonight?',
+    },
   ],
   en: [
-    'Should I take my morning blood pressure tablet before or after breakfast?',
-    'What did my recent HbA1c and cholesterol lab report show?',
-    'Which tablet goes in the afternoon compartment today?',
+    {
+      text: 'Should I take my morning blood pressure tablet before or after breakfast?',
+    },
+    {
+      text: 'What did my recent HbA1c and cholesterol lab report show?',
+    },
+    {
+      text: 'Which tablet goes in the afternoon compartment today?',
+    },
   ],
 };
 
-/**
- * Generates a realistic clinical document PNG in base64 using Canvas so users can
- * test the live multimodal Gemini extraction pipeline in 1 click without hunting for a file.
- */
 export function renderSampleClinicalDocument(kind: 'prescription' | 'lab_report'): {
   base64Data: string;
   mimeType: string;
@@ -126,11 +153,9 @@ export function renderSampleClinicalDocument(kind: 'prescription' | 'lab_report'
   canvas.height = 1120;
   const ctx = canvas.getContext('2d')!;
 
-  // Paper backdrop
   ctx.fillStyle = '#fcfbf8';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Subtle top clinic banner
   ctx.fillStyle = '#0f766e';
   ctx.fillRect(0, 0, canvas.width, 16);
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AlertTriangle, Check, CheckCircle2, Clock, Copy, Cpu, Radio } from 'lucide-react';
+import { motion } from 'motion/react';
 import type { AdherenceLog, DoseSlot, Medication, Patient } from '../types';
 
 interface PillboxHardwareViewProps {
@@ -23,6 +24,7 @@ export function PillboxHardwareView({
   onSimulateLidOpen,
   onSimulateMissed,
 }: PillboxHardwareViewProps) {
+  const [selectedSlot, setSelectedSlot] = useState<DoseSlot>('morning');
   const [busySlot, setBusySlot] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -42,11 +44,10 @@ export function PillboxHardwareView({
 
   return (
     <div className="space-y-6">
-      {/* Top Hardware Overview Split */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Hardware Render & Spec */}
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white lg:col-span-5">
-          <div className="aspect-[4/3] w-full bg-slate-100">
+        {/* Hardware Preview + Compartment Selector */}
+        <section className="surface-card overflow-hidden rounded-2xl lg:col-span-5">
+          <div className="relative aspect-[4/3] w-full bg-slate-100">
             <img
               src="/src/assets/images/smart_pillbox_hardware_1795849523470.jpg"
               alt="ESP32 3-compartment Smart Pillbox with magnetic reed switches"
@@ -87,21 +88,20 @@ export function PillboxHardwareView({
         </section>
 
         {/* Interactive 3-Compartment Reed Switch Console */}
-        <section className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 lg:col-span-7">
+        <section className="surface-card flex flex-col justify-between rounded-2xl p-6 lg:col-span-7">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">
               <div>
                 <h2 className="font-display text-base font-semibold text-slate-900">
-                  Live Compartment Reed-Switch Telemetry
+                  Compartment Reed-Switch Console
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Test real-time lid openings or missed-dose caregiver escalation on{' '}
-                  <span className="font-mono">{patient.deviceId}</span>.
+                  Test real-time lid openings or missed-dose alerts before flashing your ESP32.
                 </p>
               </div>
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-800">
                 <Radio className="h-3.5 w-3.5" />
-                <span>SSE Stream Active</span>
+                <span>SSE Live</span>
               </span>
             </div>
 
@@ -110,11 +110,15 @@ export function PillboxHardwareView({
                 const slotMeds = activeMeds.filter((m) => m.slot === slot.id);
                 const log = todayLogs.find((l) => l.slot === slot.id);
                 const status = log?.status ?? 'pending';
+                const isSelected = selectedSlot === slot.id;
 
                 return (
-                  <div
+                  <motion.div
                     key={slot.id}
-                    className="flex flex-col justify-between gap-4 py-5 sm:flex-row sm:items-center"
+                    onClick={() => setSelectedSlot(slot.id)}
+                    className={`flex cursor-pointer flex-col justify-between gap-4 rounded-xl px-3 py-4 transition-colors sm:flex-row sm:items-center ${
+                      isSelected ? 'bg-slate-50/90' : 'hover:bg-slate-50/40'
+                    }`}
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2.5">
@@ -159,10 +163,12 @@ export function PillboxHardwareView({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2">
-                      <button
+                      <motion.button
+                        whileTap={{ scale: 0.96 }}
                         type="button"
                         disabled={busySlot !== null}
-                        onClick={async () => {
+                        onClick={async (e) => {
+                          e.stopPropagation();
                           setBusySlot(`${slot.id}-open`);
                           try {
                             await onSimulateLidOpen(slot.id);
@@ -170,15 +176,17 @@ export function PillboxHardwareView({
                             setBusySlot(null);
                           }
                         }}
-                        className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                        className="rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
                       >
                         {busySlot === `${slot.id}-open` ? 'Logging...' : 'Simulate Lid Open'}
-                      </button>
+                      </motion.button>
 
-                      <button
+                      <motion.button
+                        whileTap={{ scale: 0.96 }}
                         type="button"
                         disabled={busySlot !== null}
-                        onClick={async () => {
+                        onClick={async (e) => {
+                          e.stopPropagation();
                           setBusySlot(`${slot.id}-miss`);
                           try {
                             await onSimulateMissed(slot.id);
@@ -186,12 +194,12 @@ export function PillboxHardwareView({
                             setBusySlot(null);
                           }
                         }}
-                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:border-red-300 hover:text-red-700 disabled:opacity-50 whitespace-nowrap"
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:border-red-300 hover:text-red-700 disabled:opacity-50 whitespace-nowrap"
                       >
                         Simulate Missed
-                      </button>
+                      </motion.button>
                     </div>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
@@ -200,20 +208,20 @@ export function PillboxHardwareView({
       </div>
 
       {/* Live ESP32 REST Contract */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
+      <section className="surface-card rounded-2xl p-6">
         <div className="flex items-center gap-2">
           <Cpu className="h-4 w-4 text-teal-700" />
           <h3 className="font-display text-sm font-semibold text-slate-900">
-            ESP32 Firmware REST Endpoints (Live on This Server)
+            ESP32 Firmware REST Endpoints (Ready When You Connect Hardware)
           </h3>
         </div>
         <p className="mt-1 text-xs text-slate-500">
-          Point your physical ESP32 microcontroller directly to these routes for real-time closed-loop
-          syncing.
+          Point your physical ESP32 microcontroller directly to these endpoints for real-time
+          closed-loop syncing.
         </p>
 
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-xs font-semibold text-teal-800">
                 GET Schedule Sync
@@ -230,7 +238,7 @@ export function PillboxHardwareView({
             <p className="mt-2 break-all font-mono text-xs text-slate-700">{scheduleEndpoint}</p>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-xs font-semibold text-teal-800">
                 POST Reed-Switch Event
