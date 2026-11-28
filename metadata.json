@@ -1,0 +1,6 @@
+{
+  "name": "Health Mithra",
+  "description": "Closed-loop post-discharge care platform connecting patients, caregivers, and doctors with a unified Health Vault, vernacular voice companion, and smart IoT pillbox telemetry.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
